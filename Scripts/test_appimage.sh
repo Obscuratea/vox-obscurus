@@ -5,14 +5,15 @@
 #
 #   Scripts/test_appimage.sh                    every distribution below
 #   Scripts/test_appimage.sh fedora:43          just one
+#   Scripts/test_appimage.sh --pro [...]        the Vox Pro AppImage
 set -uo pipefail
 cd "$(dirname "$0")/.."
-APP=$(grep -m1 '^name' Cargo.toml | cut -d'"' -f2)
-VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+. Scripts/edition.sh
 IMAGE=$PWD/release/$APP-$VER-x86_64.AppImage
-[ -f "$IMAGE" ] || { echo "No $IMAGE: run Scripts/appimage.sh --container first"; exit 1; }
+[ -f "$IMAGE" ] || { echo "No $IMAGE: run Scripts/appimage.sh --container $( [ "$APP" = vox-pro ] && echo --pro ) first"; exit 1; }
 
-DISTROS=("$@")
+DISTROS=()
+for arg in "$@"; do [ "$arg" = "--pro" ] || DISTROS+=("$arg"); done
 [ ${#DISTROS[@]} -gt 0 ] || DISTROS=(ubuntu:24.04 ubuntu:25.10 debian:13 fedora:42 fedora:43 archlinux:latest opensuse/tumbleweed:latest)
 
 # What a desktop system has anyway: PipeWire, WirePlumber, D-Bus, OpenGL and fonts. The rest is in the AppImage.

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Vox Pro
+GenericName=Audio Mixer
+Comment=8-strip PipeWire mixer: route mics and apps to headphones and virtual mics
+Exec=vox-pro
+Icon=vox-pro
+Categories=AudioVideo;Audio;Mixer;
+Keywords=mixer;voicemeeter;pipewire;microphone;routing;
+StartupWMClass=vox-pro
+Terminal=false

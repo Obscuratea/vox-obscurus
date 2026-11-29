@@ -9,7 +9,7 @@ Made by [Obscuratea](https://github.com/Obscuratea), who designs Vox, decides wh
 looks, tests every release and publishes it. The code is written with Claude Code (an AI coding tool);
 [TESTING.md](TESTING.md) says how it is tested.
 
-More channels and plugins: [Vox Pro](https://github.com/Obscuratea/vox-pro).
+More channels and plugins: [Vox Pro](pro/README.md), built from this same code and released alongside Vox.
 
 ![Vox](docs/screenshots/mixer.png)
 
@@ -83,7 +83,7 @@ still see-through); the Arch package has it.
 
     sudo pacman -U vox-obscurus-*-x86_64.pkg.tar.zst
 
-Tested AppImage systems are listed in [TESTING.md](TESTING.md#the-appimage-on-other-distributions).
+Tested AppImage systems are listed in [TESTING.md](TESTING.md#other-distributions).
 
 ## Build
 
@@ -92,6 +92,9 @@ Needs Rust, clang, cmake, Qt 6 (base, declarative, widgets), KWindowSystem, Pipe
     cargo run --release
 
 Settings: `~/.config/vox-obscurus/settings.json` (plus a `.bak`).
+
+Vox Pro is built from this same code: `cargo run --release --features pro` (also needs lilv). Its own
+README, licence and package files are in [pro/](pro/). The scripts take `--pro` too, e.g. `Scripts/test.sh --pro`.
 
 ## Support
 

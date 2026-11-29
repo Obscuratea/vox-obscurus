@@ -1,23 +1,17 @@
-//! The mixer layout the user builds, saved as JSON in ~/.config/vox-obscurus/settings.json.
+//! The mixer layout the user builds, saved as JSON in ~/.config/<app id>/settings.json.
 //! The UI owns the settings and sends a full copy to the engine on every change.
 
 use crate::peq::{self, Cell};
+use crate::plugin_slots::{self as plugins, Slot};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-/// How many of each kind of channel there can be. At least one of each always stays.
-/// (qml/Main.qml has the same numbers in `limits`.)
-pub const MAX_HW: usize = 5;
-pub const MAX_VIRT: usize = 6;
-pub const MAX_A: usize = 5;
-pub const MAX_B: usize = 3;
+/// How many of each kind of channel there can be (see edition.rs). At least one of each always stays.
+/// Labels for hardware strips, and for virtual strips (which also name their device), first unused first.
+pub use crate::edition::{HW_LABELS, MAX_A, MAX_B, MAX_HW, MAX_VIRT, VIRT_LABELS};
 /// The most strips and buses there can be, for the fixed-size meter tables.
 pub const MAX_STRIPS: usize = MAX_HW + MAX_VIRT;
 pub const MAX_BUSES: usize = MAX_A + MAX_B;
-
-/// Labels for hardware strips, and for virtual strips (which also name their device), first unused first.
-pub const HW_LABELS: [&str; MAX_HW] = ["Mic", "Input 2", "Input 3", "Input 4", "Input 5"];
-pub const VIRT_LABELS: [&str; MAX_VIRT] = ["Apps", "Media", "Game", "Chat", "Browser", "Aux"];
 
 /// The PipeWire node.name part for a virtual device: "Apps" -> "apps", "B1" -> "b1".
 pub fn slug(label: &str) -> String {
@@ -67,6 +61,17 @@ pub struct Strip {
     pub comp_attack_ms: f32,
     pub comp_release_ms: f32,
     pub comp_makeup_db: f32,
+    /// The three-band EQ of Vox Pro 0.1.0, read from old saves and turned into the first cells. Never written.
+    #[serde(skip_serializing)]
+    pub eq_hz: Option<[f32; 3]>,
+    #[serde(skip_serializing)]
+    pub eq_db: Option<[f32; 3]>,
+    /// Plugins (Vox Pro), run in order after the EQ and compressor (see plugins.rs).
+    #[serde(skip_serializing_if = "not_pro")]
+    pub plugins: Vec<Slot>,
+    /// The whole plugin chain is in use (the FX switch on the strip); off bypasses every plugin at once.
+    #[serde(skip_serializing_if = "not_pro")]
+    pub fx_on: bool,
     /// Listen-only solo: while any strip is soloed the A buses play only the soloed strips. The B mics
     /// are unaffected. Not saved: Vox always starts with nothing soloed.
     #[serde(skip_serializing)]
@@ -103,6 +108,10 @@ impl Default for Strip {
             comp_attack_ms: 10.0,
             comp_release_ms: 120.0,
             comp_makeup_db: 0.0,
+            eq_hz: None,
+            eq_db: None,
+            plugins: Vec::new(),
+            fx_on: true,
             solo: false,
         }
     }
@@ -131,6 +140,17 @@ pub struct Bus {
     pub eq_on: bool,
     pub eq: Vec<Cell>,
     pub eq_gain_db: f32,
+    /// Plugins (Vox Pro) on the mix, before the EQ.
+    #[serde(skip_serializing_if = "not_pro")]
+    pub plugins: Vec<Slot>,
+    /// The whole plugin chain is in use (the FX switch); off bypasses every plugin at once.
+    #[serde(skip_serializing_if = "not_pro")]
+    pub fx_on: bool,
+}
+
+/// Plugin settings are only written by Vox Pro, so a Vox save carries nothing it can't use.
+fn not_pro<T>(_: &T) -> bool {
+    !crate::edition::PRO
 }
 
 impl Default for Bus {
@@ -149,6 +169,8 @@ impl Default for Bus {
             eq_on: false,
             eq: peq::default_cells(),
             eq_gain_db: 0.0,
+            plugins: Vec::new(),
+            fx_on: true,
         }
     }
 }
@@ -320,6 +342,9 @@ pub struct Settings {
     pub ui: Ui,
     #[serde(default)]
     pub prefs: Prefs,
+    /// Parametric EQ curves the user saved by name, for any strip or output.
+    #[serde(default)]
+    pub eq_presets: Vec<peq::Preset>,
 }
 
 fn yes() -> bool {
@@ -331,27 +356,29 @@ fn default_format() -> String {
 }
 
 fn default_theme() -> String {
-    "night".into()
+    crate::edition::DEFAULT_THEME.into()
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        let strip = |label: &str, virtual_input, routes| Strip {
-            label: label.into(),
-            virtual_input,
-            routes,
-            ..Strip::default()
-        };
-        let bus = |label: &str, virtual_output| Bus { label: label.into(), virtual_output, ..Bus::default() };
+        // The starting layout is in edition.rs: a mic goes to the first virtual mic, apps go to your headphones.
+        use crate::edition::{START_BUSES, START_STRIPS};
+        let buses: Vec<Bus> = START_BUSES
+            .iter()
+            .map(|&(label, virtual_output)| Bus { label: label.into(), virtual_output, ..Bus::default() })
+            .collect();
+        let strips = START_STRIPS
+            .iter()
+            .map(|&(label, virtual_input, to)| Strip {
+                label: label.into(),
+                virtual_input,
+                routes: buses.iter().map(|b| to.contains(&b.label.as_str())).collect(),
+                ..Strip::default()
+            })
+            .collect();
         Self {
-            strips: vec![
-                // A mic goes to the virtual mic by default, apps go to your headphones.
-                strip("Mic", false, vec![false, false, false, true, false]),
-                strip("Input 2", false, vec![false; 5]),
-                strip("Apps", true, vec![true, false, false, false, false]),
-                strip("Media", true, vec![true, false, false, false, false]),
-            ],
-            buses: vec![bus("A1", false), bus("A2", false), bus("A3", false), bus("B1", true), bus("B2", true)],
+            strips,
+            buses,
             theme: default_theme(),
             bg_enabled: false,
             bg_image: String::new(),
@@ -362,6 +389,7 @@ impl Default for Settings {
             record_format: default_format(),
             ui: Ui::default(),
             prefs: Prefs::default(),
+            eq_presets: Vec::new(),
         }
     }
 }
@@ -385,7 +413,7 @@ impl Settings {
             s.strips.insert(0, defaults.strips[0].clone());
         }
         if !s.strips.iter().any(|x| x.virtual_input) {
-            s.strips.push(defaults.strips[2].clone());
+            s.strips.push(defaults.strips.iter().find(|x| x.virtual_input).expect("a virtual strip").clone());
         }
         let mut used: Vec<String> = Vec::new();
         for i in 0..s.strips.len() {
@@ -425,7 +453,7 @@ impl Settings {
             s.strips.iter_mut().for_each(|x| x.routes.insert(0, false));
         }
         if b == 0 {
-            s.buses.push(defaults.buses[3].clone());
+            s.buses.push(defaults.buses.iter().find(|x| x.virtual_output).expect("a B bus").clone());
             s.strips.iter_mut().for_each(|x| x.routes.push(false));
         }
         let mut used: Vec<String> = Vec::new();
@@ -449,8 +477,17 @@ impl Settings {
             strip.pitch_semitones = strip.pitch_semitones.clamp(-12.0, 12.0);
             strip.duck_threshold_db = strip.duck_threshold_db.clamp(-80.0, -6.0);
             strip.duck_db = strip.duck_db.clamp(-30.0, 0.0);
+            // A Vox Pro 0.1.0 save has three bells instead of cells: carry them over as cells 2, 3 and 5.
+            if let (Some(hz), Some(db)) = (strip.eq_hz.take(), strip.eq_db.take()) {
+                if strip.eq == peq::default_cells() {
+                    for (band, cell) in [1usize, 2, 4].into_iter().enumerate() {
+                        strip.eq[cell] = Cell { on: true, kind: "peak".into(), hz: hz[band], db: db[band], q: 1.0 };
+                    }
+                }
+            }
             peq::sanitize(&mut strip.eq);
             strip.eq_gain_db = peq::sanitize_gain(strip.eq_gain_db);
+            plugins::sanitize(&mut strip.plugins);
             strip.comp_threshold_db = strip.comp_threshold_db.clamp(-60.0, 0.0);
             strip.comp_ratio = strip.comp_ratio.clamp(1.0, 20.0);
             strip.comp_attack_ms = strip.comp_attack_ms.clamp(0.5, 200.0);
@@ -463,27 +500,31 @@ impl Settings {
             bus.limiter_db = bus.limiter_db.clamp(-24.0, 0.0);
             peq::sanitize(&mut bus.eq);
             bus.eq_gain_db = peq::sanitize_gain(bus.eq_gain_db);
+            plugins::sanitize(&mut bus.plugins);
         }
         if !matches!(s.record_format.as_str(), "wav" | "flac" | "opus") {
             s.record_format = default_format();
         }
         s.prefs = s.prefs.sanitized();
+        peq::sanitize_presets(&mut s.eq_presets);
         s.scenes.truncate(MAX_SCENES);
         for scene in s.scenes.iter_mut() {
             for strip in scene.strips.iter_mut() {
                 peq::sanitize(&mut strip.eq);
                 strip.eq_gain_db = peq::sanitize_gain(strip.eq_gain_db);
+                plugins::sanitize(&mut strip.plugins);
             }
             for bus in scene.buses.iter_mut() {
                 peq::sanitize(&mut bus.eq);
                 bus.eq_gain_db = peq::sanitize_gain(bus.eq_gain_db);
+                plugins::sanitize(&mut bus.plugins);
             }
         }
         s
     }
 
     pub fn from_json(json: &str) -> Option<Self> {
-        serde_json::from_str::<Self>(json).map_err(|e| eprintln!("vox-obscurus: settings: {e}")).ok().map(Self::sanitized)
+        serde_json::from_str::<Self>(json).map_err(|e| eprintln!("{}: settings: {e}", crate::APP_ID)).ok().map(Self::sanitized)
     }
 
     pub fn to_json(&self) -> String {
@@ -495,7 +536,7 @@ fn path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-    Some(base.join("vox-obscurus").join("settings.json"))
+    Some(base.join(crate::APP_ID).join("settings.json"))
 }
 
 fn read(path: &std::path::Path) -> Option<Settings> {
@@ -513,7 +554,7 @@ pub fn load() -> Settings {
         return settings;
     }
     if p.exists() {
-        eprintln!("vox-obscurus: settings.json could not be read; keeping it as settings.json.broken");
+        eprintln!("{}: settings.json could not be read; keeping it as settings.json.broken", crate::APP_ID);
         let _ = std::fs::rename(&p, p.with_extension("json.broken"));
     }
     read(&bak).unwrap_or_default()
@@ -569,7 +610,7 @@ mod tests {
 
     #[test]
     fn too_many_channels_are_cut_to_the_limit() {
-        let strips: Vec<String> = (0..9).map(|_| r#"{"label":"x","virtual_input":true}"#.to_string()).collect();
+        let strips: Vec<String> = (0..MAX_VIRT + 3).map(|_| r#"{"label":"x","virtual_input":true}"#.to_string()).collect();
         let s = Settings::from_json(&format!(r#"{{"strips":[{}],"buses":[]}}"#, strips.join(","))).expect("loads");
         assert_eq!(s.strips.iter().filter(|x| x.virtual_input).count(), MAX_VIRT);
         assert_eq!(s.strips.iter().filter(|x| !x.virtual_input).count(), 1);
@@ -582,6 +623,15 @@ mod tests {
         let s = Settings::from_json(old).expect("old save loads");
         assert_eq!((s.buses[0].eq.len(), s.buses[0].eq_on), (peq::CELLS, false));
         assert_eq!(s.scenes[0].buses[0].eq.len(), peq::CELLS);
+        assert!(s.eq_presets.is_empty());
+    }
+
+    #[test]
+    fn saved_eq_presets_load_and_are_kept() {
+        let json = r#"{"strips":[],"buses":[{"label":"A1"}],"eq_presets":[{"name":"Mine","cells":[{"kind":"peak","hz":1000,"db":3,"q":1}],"gain_db":-3}]}"#;
+        let s = Settings::from_json(json).expect("loads");
+        assert_eq!((s.eq_presets[0].name.as_str(), s.eq_presets[0].cells.len(), s.eq_presets[0].gain_db), ("Mine", peq::CELLS, -3.0));
+        assert_eq!(Settings::from_json(&s.to_json()).expect("round trip").eq_presets, s.eq_presets);
     }
 
     #[test]
@@ -589,6 +639,50 @@ mod tests {
         let s = Settings::from_json(r#"{"strips":[{"label":"Mic","name":"  A very long name for a microphone  "}],"buses":[{"label":"A1","name":"Headphones"}]}"#).expect("loads");
         assert_eq!(s.strips[0].name, "A very long name f");
         assert_eq!((s.strips[0].label.as_str(), s.buses[0].name.as_str(), s.buses[0].label.as_str()), ("Mic", "Headphones", "A1"));
+        assert_eq!(s.ui, Ui::default());
+    }
+
+    #[test]
+    fn the_three_band_eq_of_old_saves_becomes_cells() {
+        let old = r#"{"strips":[{"label":"Mic","eq_on":true,"eq_hz":[300.0,1200.0,4000.0],"eq_db":[-2.0,0.0,3.0]}],"buses":[]}"#;
+        let s = Settings::from_json(old).expect("old save loads");
+        let eq = &s.strips[0].eq;
+        assert_eq!(eq.len(), peq::CELLS);
+        assert_eq!((eq[1].hz, eq[1].db, eq[4].hz, eq[4].db), (300.0, -2.0, 4000.0, 3.0));
+        assert!(!s.to_json().contains("eq_hz"));
+    }
+
+    #[test]
+    fn the_starting_layout_routes_the_mic_to_b1_and_apps_to_a1() {
+        let s = Settings::default();
+        let b1 = s.buses.iter().position(|b| b.label == "B1").expect("B1");
+        let a1 = s.buses.iter().position(|b| b.label == "A1").expect("A1");
+        let route = |label: &str| s.strips.iter().find(|x| x.label == label).expect(label).routes.clone();
+        assert!(route("Mic")[b1] && !route("Mic")[a1]);
+        assert!(route("Apps")[a1] && !route("Apps")[b1]);
+        assert!(s.strips.iter().all(|x| x.routes.len() == s.buses.len()));
+        // Plugin settings are written by Vox Pro only.
+        assert_eq!(s.to_json().contains("\"plugins\""), crate::edition::PRO);
+    }
+
+    #[test]
+    #[cfg(feature = "pro")]
+    fn saves_from_pro_0_2_keep_their_values_and_their_layout() {
+        // Vox Pro 0.2 saved all eight strips and buses with fixed eight-wide routes.
+        let mut old = Settings::default();
+        old.strips[0].source = "quadcast".into();
+        old.strips[0].gain_db = -6.0;
+        old.buses[6].limiter_on = true;
+        let mut value: serde_json::Value = serde_json::from_str(&old.to_json().replace(r#""name":"","#, "")).unwrap();
+        value.as_object_mut().unwrap().remove("ui");
+        value.as_object_mut().unwrap().remove("prefs");
+        let json = value.to_string();
+        assert!(!json.contains("\"ui\""));
+        let s = Settings::from_json(&json).expect("0.2 save loads");
+        assert_eq!((s.strips.len(), s.buses.len()), (8, 8));
+        assert_eq!((s.strips[0].source.as_str(), s.strips[0].gain_db), ("quadcast", -6.0));
+        assert_eq!(s.strips[0].routes, old.strips[0].routes);
+        assert_eq!((s.buses[6].label.as_str(), s.buses[6].limiter_on), ("B2", true));
         assert_eq!(s.ui, Ui::default());
     }
 

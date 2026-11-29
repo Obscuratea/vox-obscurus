@@ -9,7 +9,8 @@
 # Every sample is also saved to a CSV file (time, CPU %, memory in MB) for a closer look or a chart.
 set -euo pipefail
 HERE=$PWD
-APP=$(grep -m1 '^name' "$(dirname "$0")/../Cargo.toml" | cut -d'"' -f2)
+# Watches Vox Pro instead when PRO=1 is set. The program is called vox-obscurus in a development build.
+APP=vox-obscurus; [ "${PRO:-0}" = 1 ] && APP=vox-pro
 MINUTES=${1:-60}
 EVERY=${2:-10}
 

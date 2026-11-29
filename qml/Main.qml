@@ -9,8 +9,8 @@ ApplicationWindow {
     id: win
     // `--size 860x680` is a dev aid for screenshots.
     function arg(name, fallback) { const i = Qt.application.arguments.indexOf(name); return i >= 0 ? Qt.application.arguments[i + 1] : fallback; }
-    width: parseInt(arg("--size", "1400x780").split("x")[0])
-    height: parseInt(arg("--size", "1400x780").split("x")[1])
+    width: parseInt(arg("--size", edition.width + "x" + edition.height).split("x")[0])
+    height: parseInt(arg("--size", edition.width + "x" + edition.height).split("x")[1])
     minimumWidth: 360
     minimumHeight: 480
     // Settings > Start hidden: start in the tray (shown anyway if no tray turns up, see trayCheck).
@@ -19,10 +19,12 @@ ApplicationWindow {
                                 && Qt.application.arguments.indexOf("--screenshot") < 0
     Timer { id: trayCheck; interval: 2500; running: win.launchHidden; onTriggered: if (!win.trayOn) { win.launchHidden = false; win.show(); } }
     title: appName
-    // Which app this is. Every QML file but this one is the same in Vox and Vox Pro; they ask these.
-    readonly property bool pro: false
-    readonly property string appName: "Vox"
-    readonly property string nodePrefix: "vox_obscurus_"
+    // Which app this is, Vox or Vox Pro: names, limits and the starting theme come from Rust (src/edition.rs).
+    // Every other QML file asks these instead of knowing which app it is in.
+    readonly property var edition: JSON.parse(mixer.edition())
+    readonly property bool pro: edition.pro
+    readonly property string appName: edition.appName
+    readonly property string nodePrefix: edition.nodePrefix
     // Glass themes leave the window see-through; KWin blurs the desktop behind it.
     color: glassy && !bgOn ? "transparent" : bg
     onGlassyChanged: blurTimer.restart()
@@ -36,8 +38,8 @@ ApplicationWindow {
     SystemPalette { id: pal; colorGroup: SystemPalette.Active }
     Themes { id: themes }
     readonly property int themeArg: Qt.application.arguments.indexOf("--theme")
-    readonly property string themeWanted: themeArg >= 0 ? Qt.application.arguments[themeArg + 1] : (cfg.theme || "night")
-    readonly property var theme: themes.find(themeWanted) || themes.find("night")
+    readonly property string themeWanted: themeArg >= 0 ? Qt.application.arguments[themeArg + 1] : (cfg.theme || edition.defaultTheme)
+    readonly property var theme: themes.find(themeWanted) || themes.find(edition.defaultTheme)
     readonly property bool ownColors: theme.style !== "auto"
     // Follow system keeps the default (soft, gradient) look and only borrows the Plasma colours.
     readonly property string style: ownColors ? theme.style : "soft"
@@ -110,6 +112,10 @@ ApplicationWindow {
 
     Mixer { id: mixer }
     readonly property string version: mixer.version()
+    // The flat EQ curve, from peq.rs, so the editor's "Flat" and slider resets match what Rust starts with.
+    readonly property var defaultEq: JSON.parse(mixer.defaultEq())
+    // The response of EQ cells to draw (see PeqCurve.qml): { total: [dB...], selected: [dB...] }.
+    function peqCurve(cells, points, selected) { return JSON.parse(mixer.peqCurve(JSON.stringify(cells), points, selected)); }
     function licensesText() { return mixer.licenses(); }
 
     // Updates (see updater.rs): the state is polled while anything is going on, and once at launch if allowed.
@@ -240,7 +246,7 @@ ApplicationWindow {
     property var sel: ({ kind: arg("--sel", "strip:0").split(":")[0], index: parseInt(arg("--sel", "strip:0").split(":")[1]) })
     property bool sheetOpen: arg("--insp", "") === "1"
     readonly property bool inspWanted: dockable ? (arg("--insp", "") !== "" ? arg("--insp", "") === "1" : ui.inspector !== false) : sheetOpen
-    readonly property bool inspShown: view === "mixer" && inspWanted
+    readonly property bool inspShown: view === "mixer" && inspWanted && rackTarget === null
     function selectChannel(kind, index, open) {
         sel = { kind: kind, index: index };
         if (!open) return;
@@ -256,11 +262,10 @@ ApplicationWindow {
         if (view !== "mixer") { view = "mixer"; if (!inspWanted) selectChannel(sel.kind, sel.index, true); return; }
         if (inspWanted) closeInspector(); else selectChannel(sel.kind, sel.index, true);
     }
-    // The output the EQ page is on.
-    property int eqIndex: arg("--eq", "") !== "" ? parseInt(arg("--eq", "bus:0").split(":")[1]) : 0
     // The strip or output the EQ page is on.
     property string eqKind: arg("--eq", "bus:0").split(":")[0]
-    function openEq(kind, index) { eqKind = kind; eqIndex = index; view = "eq"; }
+    property int eqIndex: arg("--eq", "") !== "" ? parseInt(arg("--eq", "bus:0").split(":")[1]) : 0
+    function openEq(kind, index) { eqKind = kind; eqIndex = index; view = "eq"; rackTarget = null; }
 
     // Which strips and outputs belong to each group, as indexes into cfg.strips and cfg.buses. They are only
     // replaced when the layout itself changes, so moving a fader doesn't rebuild every strip.
@@ -286,9 +291,9 @@ ApplicationWindow {
 
     // ---- Adding and removing channels ----
     // The most of each kind (the same numbers as MAX_* in settings.rs). At least one of each always stays.
-    readonly property var limits: ({ hw: 5, virt: 6, a: 5, b: 3 })
-    readonly property var hwLabels: ["Mic", "Input 2", "Input 3", "Input 4", "Input 5"]
-    readonly property var virtLabels: ["Apps", "Media", "Game", "Chat", "Browser", "Aux"]
+    readonly property var limits: edition.limits
+    readonly property var hwLabels: edition.hwLabels
+    readonly property var virtLabels: edition.virtLabels
     function groupOf(kind, index) {
         if (kind === "bus") return (cfg.buses[index] || blank).virtual_output ? "b" : "a";
         return (cfg.strips[index] || blank).virtual_input ? "virt" : "hw";
@@ -373,7 +378,7 @@ ApplicationWindow {
         if (ch.virtual_input) return appName + " " + ch.label;
         return ch.source ? shortDevice(describe(devices.sources, ch.source)) : "No device";
     }
-    property string status: Qt.application.arguments.indexOf("--status") >= 0 ? "System output is now Vox Apps." : ""
+    property string status: Qt.application.arguments.indexOf("--status") >= 0 ? "System output is now " + appName + " Apps." : ""
 
     // ---- Recording: one entry per output, the file being written, "!reason" if it failed, "" when idle ----
     property var recording: []
@@ -384,7 +389,7 @@ ApplicationWindow {
     function isRecording(bus) { return !!recording[bus] && recording[bus][0] !== "!"; }
     function recordBus(bus, on) { mixer.record(bus, on); }
     function openRecordings() { Qt.openUrlExternally(prefs.record_dir ? "file://" + prefs.record_dir : StandardPaths.writableLocation(StandardPaths.MusicLocation) + "/" + appName); }
-    // Where recordings go, for display: "Music/Vox Pro" or the chosen folder with ~ for home.
+    // Where recordings go, for display: "Music/Vox" (or "Music/Vox Pro") or the chosen folder with ~ for home.
     readonly property string recordFolder: prefs.record_dir ? prefs.record_dir.replace(StandardPaths.writableLocation(StandardPaths.HomeLocation).toString().replace("file://", ""), "~") : "Music/" + appName
     function pollRecording() {
         const rec = mixer.recording();
@@ -422,6 +427,33 @@ ApplicationWindow {
         onTriggered: win.recordBus(parseInt(Qt.application.arguments[flag + 1]), true)
     }
 
+    // ---- Plugins (Vox Pro; in Vox the list is empty and the rack never opens) ----
+    // The plugin rack: which output or strip it is open on (null = closed). `--rack strip:0` is a dev aid for screenshots.
+    property var rackTarget: arg("--rack", "") !== "" ? { kind: arg("--rack", "").split(":")[0], index: parseInt(arg("--rack", "").split(":")[1]) } : null
+    function openRack(kind, index) { view = "mixer"; rackTarget = { kind: kind, index: index }; }
+    // Installed LV2, CLAP and VST3 plugins (see plugins.rs). The list is read once the first scan is done; controls are read per plugin and kept.
+    property var pluginList: []
+    property bool pluginsScanned: false
+    function loadPlugins() {
+        if (pluginsScanned) return;
+        const json = mixer.pluginCatalog();
+        if (json !== "") { pluginList = JSON.parse(json); pluginsScanned = true; }
+    }
+    // After something was installed: forget what was found and look again.
+    function rescanPlugins() { pluginsScanned = false; pluginInfos = ({}); pluginList = []; mixer.pluginsRescan(); }
+    // A plugin dropped on the rack: returns "" or what went wrong.
+    function installPlugin(url) { return mixer.pluginsInstall(decodeURIComponent(url.toString().replace("file://", ""))); }
+    property var pluginInfos: ({})
+    function pluginInfo(uri) {
+        if (!(uri in pluginInfos)) {
+            const json = mixer.pluginInfo(uri);
+            pluginInfos[uri] = json !== "" ? JSON.parse(json) : null;
+        }
+        return pluginInfos[uri];
+    }
+    // Plugins stay off after one crashed Vox while loading, until the user switches them back on.
+    property bool pluginsSafe: mixer.pluginsSafeMode()
+    function resumePlugins() { mixer.pluginsResume(); pluginsSafe = false; }
 
     // Every edit goes through here. It edits a copy and swaps it in: a binding that gets back the
     // same object it had before doesn't update, so editing in place left buttons and sliders stale.
@@ -627,7 +659,7 @@ ApplicationWindow {
     readonly property bool trayRecording: Object.keys(recordingSince).length > 0
     readonly property string trayState: JSON.stringify({
         // Settings > Show a red dot in the tray: the theme's record icon while an output records.
-        icon: trayRecording && prefs.tray_rec_dot !== false ? "media-record" : "vox-obscurus",   // the installed icon's name (the app id), not the display name
+        icon: trayRecording && prefs.tray_rec_dot !== false ? "media-record" : win.edition.appId,   // the installed icon's name (the app id), not the display name
         tooltip: trayRecording ? appName + " · recording" : appName,
         showHide: (visible ? "Hide " : "Show ") + appName,
         mute: micsMuted ? "Unmute microphones" : "Mute microphones",
@@ -802,7 +834,7 @@ ApplicationWindow {
                 width: 9; height: 9; radius: 5
                 color: pageButton.app.accent
             }
-            MouseArea { id: pageMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: pageButton.app.view = pageButton.page }
+            MouseArea { id: pageMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { pageButton.app.view = pageButton.page; pageButton.app.rackTarget = null; } }
         }
 
         ColumnLayout {
@@ -836,7 +868,21 @@ ApplicationWindow {
                         font.family: win.display
                         font.pixelSize: 16
                         font.weight: Font.Bold
-                        rightPadding: 6
+                        rightPadding: win.pro ? 0 : 6
+                    }
+                    // The PRO badge beside the name.
+                    Rectangle {
+                        visible: win.pro && !win.mini
+                        Layout.rightMargin: 6
+                        Layout.preferredWidth: proText.implicitWidth + 12
+                        Layout.preferredHeight: 18
+                        radius: win.soft ? 5 : 0
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: win.accent }
+                            GradientStop { position: 1; color: win.accentEnd }
+                        }
+                        Text { id: proText; anchors.centerIn: parent; text: "PRO"; color: win.accentInk; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.4 }
                     }
                     // Saved scenes, one click each; + saves the mixer as it is now as a new one.
                     Rectangle {
@@ -1082,7 +1128,18 @@ ApplicationWindow {
                     anchors.right: parent.right
                     anchors.rightMargin: stage.docked ? inspector.width : 0
 
-                    MixerView { anchors.fill: parent; visible: win.view === "mixer"; app: win }
+                    MixerView { anchors.fill: parent; visible: win.view === "mixer" && win.rackTarget === null; app: win }
+                    // The plugin rack takes the mixer page's place while it is open.
+                    Loader {
+                        anchors.fill: parent
+                        active: win.view === "mixer" && win.rackTarget !== null
+                        sourceComponent: PluginRack {
+                            app: win
+                            kind: win.rackTarget.kind
+                            index: win.rackTarget.index
+                            onDone: win.rackTarget = null
+                        }
+                    }
                     Loader {
                         anchors.fill: parent
                         active: win.view === "routing"
@@ -1220,6 +1277,18 @@ ApplicationWindow {
                             font.weight: Font.DemiBold
                         }
                     }
+                    // Plugins are off after one crashed Vox while loading: say so, with the way back.
+                    Text {
+                        visible: win.pluginsSafe && win.engineError === ""
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Plugins are off after a crash · switch on"
+                        color: win.warning
+                        font.pixelSize: 11
+                        font.underline: safeMouse.containsMouse
+                        MouseArea { id: safeMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.resumePlugins() }
+                        ToolTip.visible: safeMouse.containsMouse
+                        ToolTip.text: "Vox closed while loading a plugin last time. Remove the plugin you added last, then click here."
+                    }
                 }
                 // What Vox itself uses (not the whole system), then the version.
                 Row {
@@ -1246,7 +1315,7 @@ ApplicationWindow {
                         ToolTip.text: "Memory Vox uses"
                     }
                     Text {
-                        text: "Vox " + win.version
+                        text: win.appName + " " + win.version
                         color: win.dim
                         font.pixelSize: 11
                     }
@@ -1254,7 +1323,6 @@ ApplicationWindow {
             }
         }
     }
-
     // PipeWire missing or too old: nothing in the mixer can work, so cover it with why and what to do.
     Rectangle {
         anchors.fill: parent
@@ -1286,7 +1354,7 @@ ApplicationWindow {
             }
             Row {
                 spacing: 10
-                TextButton { app: win; text: "How to switch"; tip: "https://github.com/Obscuratea/vox-obscurus#requirements"; onClicked: Qt.openUrlExternally("https://github.com/Obscuratea/vox-obscurus#requirements") }
+                TextButton { app: win; text: "How to switch"; tip: "https://github.com/" + win.edition.repo + "#requirements"; onClicked: Qt.openUrlExternally("https://github.com/" + win.edition.repo + "#requirements") }
                 TextButton { app: win; text: "Quit"; onClicked: Qt.quit() }
             }
         }

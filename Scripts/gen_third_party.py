@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Write THIRD_PARTY.txt for a Vox project: the About screen shows it (embedded by src/bridge.rs).
+"""Write THIRD_PARTY.txt (or pro/THIRD_PARTY.txt with --pro): the About screen shows it (embedded by src/bridge.rs).
 Usage: gen_third_party.py PROJECT_DIR APP_NAME [--pro]"""
 import subprocess, sys, re, collections, os
 
 proj, app = sys.argv[1], sys.argv[2]
 pro = "--pro" in sys.argv
 
-out = subprocess.run(["cargo", "tree", "-e", "normal", "--prefix", "none", "--format", "{p}|{l}"],
+out = subprocess.run(["cargo", "tree", "-e", "normal", "--prefix", "none", "--format", "{p}|{l}"] + (["--features", "pro"] if pro else []),
                      cwd=proj, capture_output=True, text=True, check=True).stdout
 crates = {}
 for line in out.splitlines():
     name, _, lic = line.partition("|")
     name = re.sub(r" \((/|\*|proc-macro).*?\)", "", name).replace(" (*)", "").strip()
     lic = lic.replace(" (*)", "").strip() or "unspecified"
-    if name.startswith(app.lower().replace(" ", "-") + " "):
+    if name.startswith("vox-obscurus "):   # the program itself (Vox Pro is built from the same crate)
         continue
     crates[name] = lic
 groups = collections.defaultdict(list)
@@ -57,5 +57,5 @@ read their full texts on https://crates.io/crates/NAME).
 """)
 for lic, names in sorted(groups.items(), key=lambda kv: -len(kv[1])):
     t.append(f"\n{lic}\n  " + ", ".join(names) + "\n")
-open(os.path.join(proj, "THIRD_PARTY.txt"), "w").write("\n".join(t))
+open(os.path.join(proj, "pro" if pro else "", "THIRD_PARTY.txt"), "w").write("\n".join(t))
 print(f"{len(crates)} crates, {len(groups)} licence groups")

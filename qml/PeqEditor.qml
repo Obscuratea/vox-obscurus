@@ -26,11 +26,111 @@ Rectangle {
         { id: "peak", name: "Bell" }, { id: "lowshelf", name: "Low shelf" }, { id: "highshelf", name: "High shelf" },
         { id: "highpass", name: "High pass" }, { id: "lowpass", name: "Low pass" }, { id: "notch", name: "Notch" }
     ]
-    readonly property var fresh: [
-        { on: true, kind: "lowshelf", hz: 80, db: 0, q: 0.71 }, { on: true, kind: "peak", hz: 200, db: 0, q: 1 },
-        { on: true, kind: "peak", hz: 600, db: 0, q: 1 }, { on: true, kind: "peak", hz: 2000, db: 0, q: 1 },
-        { on: true, kind: "peak", hz: 5000, db: 0, q: 1 }, { on: true, kind: "highshelf", hz: 10000, db: 0, q: 0.71 }
+    // The flat curve comes from Rust (peq::default_cells), so there is one copy of it.
+    readonly property var fresh: app.defaultEq
+    // Starting points, each a full set of six cells and an output gain. The output gain is cut by the largest boost,
+    // so a preset never makes anything louder than it was (no clipping). Unused cells sit flat where a new EQ has them.
+    // Voice: high pass 80-100 Hz, mud 200-500 Hz, boxiness 500-800 Hz, presence 2.5-5 kHz, sibilance 5-8 kHz, air 10 kHz+.
+    function cell(kind, hz, db, q) { return { on: true, kind: kind, hz: hz, db: db, q: q }; }
+    readonly property var presets: [
+        { group: "Voice" },
+        { name: "Voice clarity", gain: -2.5, cells: [
+            cell("highpass", 90, 0, 0.71), cell("peak", 250, -2, 1), cell("peak", 550, -1.5, 1.4),
+            cell("peak", 3500, 2.5, 1), cell("peak", 6500, -2, 3), cell("highshelf", 10000, 2, 0.71) ] },
+        { name: "Broadcast voice", gain: -2.5, cells: [
+            cell("highpass", 70, 0, 0.71), cell("lowshelf", 150, 2.5, 0.71), cell("peak", 350, -3, 1.2),
+            cell("peak", 3000, 2, 1), cell("peak", 6500, -2, 4), cell("highshelf", 12000, 2, 0.71) ] },
+        { name: "Fuller headset mic", gain: -3, cells: [
+            cell("highpass", 80, 0, 0.71), cell("lowshelf", 160, 3, 0.71), cell("peak", 1000, -2, 0.8),
+            cell("peak", 2500, 1.5, 1), cell("peak", 5000, 0, 1), cell("highshelf", 10000, 1.5, 0.71) ] },
+        { name: "Tame harsh S sounds", gain: 0, cells: [
+            cell("highpass", 80, 0, 0.71), cell("peak", 200, 0, 1), cell("peak", 3500, -1.5, 1.5),
+            cell("peak", 6500, -4, 3), cell("peak", 8500, -2, 3), cell("highshelf", 12000, -2, 0.71) ] },
+        { name: "Cut hum and rumble (60 Hz)", gain: 0, cells: [
+            cell("highpass", 80, 0, 0.71), cell("notch", 60, 0, 10), cell("notch", 120, 0, 12),
+            cell("notch", 180, 0, 15), cell("peak", 5000, 0, 1), cell("highshelf", 10000, 0, 0.71) ] },
+        { name: "Cut hum and rumble (50 Hz)", gain: 0, cells: [
+            cell("highpass", 70, 0, 0.71), cell("notch", 50, 0, 10), cell("notch", 100, 0, 12),
+            cell("notch", 150, 0, 15), cell("peak", 5000, 0, 1), cell("highshelf", 10000, 0, 0.71) ] },
+        { name: "Telephone", gain: -4, cells: [
+            cell("highpass", 300, 0, 0.71), cell("highpass", 300, 0, 0.71), cell("peak", 1500, 4, 1),
+            cell("lowpass", 3400, 0, 0.71), cell("lowpass", 3400, 0, 0.71), cell("highshelf", 10000, 0, 0.71) ] },
+        { group: "Music and video" },
+        { name: "Bass boost", gain: -6, cells: [
+            cell("lowshelf", 105, 6, 0.71), cell("peak", 200, 0, 1), cell("peak", 600, 0, 1),
+            cell("peak", 2000, 0, 1), cell("peak", 5000, 0, 1), cell("highshelf", 10000, 0, 0.71) ] },
+        { name: "Less bass (late night)", gain: 0, cells: [
+            cell("lowshelf", 120, -8, 0.71), cell("peak", 200, 0, 1), cell("peak", 600, 0, 1),
+            cell("peak", 2000, 0, 1), cell("peak", 5000, 0, 1), cell("highshelf", 10000, 0, 0.71) ] },
+        { name: "Treble boost", gain: -5, cells: [
+            cell("lowshelf", 80, 0, 0.71), cell("peak", 200, 0, 1), cell("peak", 600, 0, 1),
+            cell("peak", 2000, 0, 1), cell("peak", 5000, 0, 1), cell("highshelf", 6000, 5, 0.71) ] },
+        { name: "Loudness (V shape)", gain: -5, cells: [
+            cell("lowshelf", 105, 5, 0.71), cell("peak", 200, 0, 1), cell("peak", 500, -1.5, 0.8),
+            cell("peak", 2000, -1, 1), cell("peak", 5000, 0, 1), cell("highshelf", 10000, 4, 0.71) ] },
+        { name: "Clear dialogue", gain: -3, cells: [
+            cell("highpass", 100, 0, 0.71), cell("peak", 250, -2, 1), cell("peak", 600, 0, 1),
+            cell("peak", 2500, 3, 0.9), cell("peak", 5000, 1, 1), cell("highshelf", 12000, -2, 0.71) ] },
+        { name: "Warmer, less bright", gain: -2, cells: [
+            cell("lowshelf", 150, 2, 0.71), cell("peak", 200, 0, 1), cell("peak", 600, 0, 1),
+            cell("peak", 3000, -1.5, 1), cell("peak", 5000, 0, 1), cell("highshelf", 7000, -3, 0.71) ] },
+        { group: "Genres" },
+        // Deep sub and kick, a little less low-mid mud, bright top.
+        { name: "EDM", gain: -5, cells: [
+            cell("lowshelf", 70, 5, 0.71), cell("peak", 250, -1.5, 1), cell("peak", 800, -1, 0.8),
+            cell("peak", 2000, 0, 1), cell("peak", 5000, 1.5, 1), cell("highshelf", 10000, 3.5, 0.71) ] },
+        // Vocals forward: a mild lift in bass, presence and air.
+        { name: "Pop", gain: -2, cells: [
+            cell("lowshelf", 100, 2, 0.71), cell("peak", 250, -1, 1), cell("peak", 600, 0, 1),
+            cell("peak", 3000, 2, 1), cell("peak", 5000, 0, 1), cell("highshelf", 10000, 2, 0.71) ] },
+        // Punchy low end, less boxiness, more guitar bite and cymbals.
+        { name: "Rock", gain: -3, cells: [
+            cell("lowshelf", 100, 3, 0.71), cell("peak", 400, -1.5, 1), cell("peak", 600, 0, 1),
+            cell("peak", 2500, 2, 1), cell("peak", 5000, 1, 1), cell("highshelf", 10000, 2, 0.71) ] },
+        // Heavy 808 low end, cleaner low mids, clear vocals.
+        { name: "Hip hop", gain: -6, cells: [
+            cell("lowshelf", 90, 6, 0.71), cell("peak", 300, -2, 1), cell("peak", 600, 0, 1),
+            cell("peak", 3000, 1.5, 1), cell("peak", 5000, 0, 1), cell("highshelf", 10000, 1.5, 0.71) ] },
+        // Nearly flat: a touch of warmth and air, slightly softer upper mids.
+        { name: "Classical", gain: -1.5, cells: [
+            cell("lowshelf", 120, 1.5, 0.71), cell("peak", 200, 0, 1), cell("peak", 600, 0, 1),
+            cell("peak", 3000, -1, 0.8), cell("peak", 5000, 0, 1), cell("highshelf", 10000, 1.5, 0.71) ] }
     ]
+    // Curves the user saved (settings.rs eq_presets), shaped like the built-in ones, listed first under a "Yours" heading.
+    readonly property var saved: (app.cfg.eq_presets || []).map(p => ({ name: p.name, gain: p.gain_db, cells: p.cells, user: true }))
+    readonly property var menuItems: saved.length ? [{ group: "Yours" }].concat(saved, presets) : presets
+    function applyPreset(p) {
+        set(t => { t.eq = JSON.parse(JSON.stringify(p.cells)); t.eq_gain_db = p.gain; t.eq_on = true; });
+    }
+    // Save the curve as it is now. The same name (any case) replaces that preset.
+    function savePreset(name) {
+        name = name.trim();
+        if (name === "") return;
+        const preset = { name: name, cells: JSON.parse(JSON.stringify(cells)), gain_db: gain };
+        app.change(c => {
+            const list = c.eq_presets || [];
+            const at = list.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+            if (at >= 0) list[at] = preset; else list.push(preset);
+            c.eq_presets = list;
+        });
+    }
+    function deletePreset(name) {
+        app.change(c => c.eq_presets = (c.eq_presets || []).filter(p => p.name !== name));
+    }
+    // The preset the curve still matches, if any, so the button can name it. Your own come first.
+    readonly property string presetName: {
+        const near = (a, b) => Math.abs(a - b) < 0.01;
+        for (const p of saved.concat(presets)) {
+            if (!p.cells || !near(p.gain, gain) || cells.length !== p.cells.length) continue;
+            let same = true;
+            for (let i = 0; i < cells.length && same; i++) {
+                const a = cells[i], b = p.cells[i];
+                same = a.on === b.on && a.kind === b.kind && near(a.hz, b.hz) && near(a.db, b.db) && near(a.q, b.q);
+            }
+            if (same) return p.name;
+        }
+        return "";
+    }
     function kindName(id) { for (const k of kinds) if (k.id === id) return k.name; return "Bell"; }
     function hzText(hz) { return hz >= 1000 ? (hz / 1000).toFixed(hz >= 10000 ? 1 : 2) + " kHz" : Math.round(hz) + " Hz"; }
 
@@ -86,6 +186,150 @@ Rectangle {
                 checked: editor.on
                 tip: "Switch this EQ on or off without losing its curve"
                 onToggled: editor.set(t => t.eq_on = !t.eq_on)
+            }
+            TextButton {
+                id: presetButton
+                app: editor.app
+                readonly property string name: editor.presetName || "Presets"
+                text: (editor.app.diamond ? name.toLowerCase() : name) + "  ▾"
+                tip: "Start from a ready-made curve"
+                onClicked: presetMenu.open()
+                Popup {
+                    id: presetMenu
+                    y: presetButton.height + 4
+                    x: presetButton.width - width
+                    width: 230
+                    padding: 6
+                    background: Rectangle {
+                        radius: editor.app.rBox
+                        color: editor.app.outlined ? editor.app.bg : Qt.tint(editor.app.bg, Qt.alpha(editor.app.ink, 0.08))
+                        border.color: editor.app.soft && !editor.app.outlined ? Qt.alpha(editor.app.ink, 0.12) : editor.app.line
+                    }
+                    focus: true   // so the name field takes typing
+                    // Pre-fill the name only when the curve is one of yours, so saving again updates it.
+                    onOpened: presetField.text = editor.saved.some(p => p.name === editor.presetName) ? editor.presetName : ""
+                    contentItem: ColumnLayout {
+                        spacing: 2
+                        // ---- Save the current curve under a name ----
+                        Text {
+                            Layout.topMargin: 2
+                            leftPadding: 10
+                            text: editor.app.t("Save current as")
+                            color: editor.app.dim
+                            font.family: editor.app.mono
+                            font.pixelSize: 10
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 28
+                                radius: editor.app.soft ? 8 : 0
+                                color: editor.app.well
+                                border.color: presetField.activeFocus ? editor.app.accent : editor.app.line
+                                TextInput {
+                                    id: presetField
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8; anchors.rightMargin: 8
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    maximumLength: 40
+                                    color: editor.app.ink
+                                    selectByMouse: true
+                                    selectionColor: editor.app.accent
+                                    font.pixelSize: 12
+                                    clip: true
+                                    onAccepted: saveButton.clicked()
+                                    Text { visible: !parent.text; anchors.verticalCenter: parent.verticalCenter; text: "Name"; color: editor.app.faint; font.pixelSize: 12 }
+                                }
+                            }
+                            TextButton {
+                                id: saveButton
+                                app: editor.app
+                                implicitHeight: 28
+                                // A name already saved is replaced, so say so.
+                                readonly property bool replaces: editor.saved.some(p => p.name.toLowerCase() === presetField.text.trim().toLowerCase())
+                                text: replaces ? "Replace" : "Save"
+                                enabled: presetField.text.trim() !== "" && (replaces || editor.saved.length < 50)
+                                opacity: enabled ? 1 : 0.5
+                                onClicked: {
+                                    if (!enabled) return;
+                                    editor.savePreset(presetField.text);
+                                    presetMenu.close();
+                                }
+                            }
+                        }
+
+                        // The presets scroll once there are too many to fit.
+                        Flickable {
+                            Layout.topMargin: 8
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(presetList.implicitHeight, Math.max(160, editor.height - 160))
+                            contentHeight: presetList.implicitHeight
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: ScrollBar { policy: presetList.implicitHeight > parent.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
+                            ColumnLayout {
+                                id: presetList
+                                width: parent.width
+                                spacing: 2
+                                Repeater {
+                                    model: editor.menuItems
+                                    Rectangle {
+                                        id: presetOption
+                                        required property var modelData
+                                        required property int index
+                                        readonly property bool header: !!modelData.group
+                                        readonly property bool current: !header && editor.presetName === modelData.name
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: header && index > 0 ? 6 : 0
+                                        implicitHeight: header ? 24 : 28
+                                        radius: editor.app.rChip
+                                        color: !header && presetMouse.containsMouse ? editor.app.hover : "transparent"
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: 10
+                                            text: presetOption.header ? editor.app.t(presetOption.modelData.group) : presetOption.modelData.name
+                                            color: presetOption.header ? editor.app.dim : presetOption.current ? editor.app.accent : editor.app.ink
+                                            font.family: presetOption.header ? editor.app.mono : Qt.application.font.family
+                                            font.pixelSize: presetOption.header ? 10 : 12
+                                            font.weight: presetOption.current ? Font.DemiBold : Font.Normal
+                                        }
+                                        MouseArea {
+                                            id: presetMouse
+                                            anchors.fill: parent
+                                            enabled: !presetOption.header
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                editor.applyPreset(presetOption.modelData);
+                                                presetMenu.close();
+                                            }
+                                        }
+                                        // Your own presets can be deleted; the built-in ones can't.
+                                        Text {
+                                            visible: !!presetOption.modelData.user && (presetMouse.containsMouse || deleteMouse.containsMouse)
+                                            anchors.right: parent.right
+                                            anchors.rightMargin: 8
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "✕"
+                                            color: deleteMouse.containsMouse ? editor.app.accent : editor.app.dim
+                                            font.pixelSize: 12
+                                            MouseArea {
+                                                id: deleteMouse
+                                                anchors.fill: parent
+                                                anchors.margins: -6
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: editor.deletePreset(presetOption.modelData.name)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             TextButton {
                 app: editor.app

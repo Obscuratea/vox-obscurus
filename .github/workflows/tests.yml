@@ -1,4 +1,4 @@
-# Runs every automated test (Scripts/test.sh) on a fresh Arch Linux machine, on every push.
+# Runs every automated test (Scripts/test.sh) on a fresh Arch Linux machine, on every push, for Vox and Vox Pro.
 # The results are public: the Actions tab on GitHub shows each run and its full log. See TESTING.md.
 name: Tests
 
@@ -8,6 +8,15 @@ on:
 
 jobs:
   test:
+    name: test (${{ matrix.edition }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - edition: Vox
+            flag: ""
+          - edition: Vox Pro
+            flag: --pro
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
@@ -15,7 +24,7 @@ jobs:
         run: >
           pacman -Syu --noconfirm --needed
           base-devel git rust clang cmake binutils
-          pipewire wireplumber qt6-base qt6-declarative kwindowsystem soundtouch libnotify curl
+          pipewire wireplumber qt6-base qt6-declarative kwindowsystem soundtouch libnotify curl lilv
           flac ffmpeg
 
       - uses: actions/checkout@v4
@@ -27,7 +36,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-cargo-${{ matrix.flag }}-${{ hashFiles('Cargo.lock') }}
 
       - name: Run all tests
-        run: Scripts/test.sh
+        run: Scripts/test.sh ${{ matrix.flag }}

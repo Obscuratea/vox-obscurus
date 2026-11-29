@@ -1,5 +1,5 @@
 //! Parametric EQ: six cells in series, each a biquad (RBJ cookbook) with its own type, frequency, gain and Q.
-//! The same file is used by Vox and Vox Pro. qml/PeqEditor.qml draws the curve with the same formulas.
+//! `curve` gives the editor (qml/PeqCurve.qml) the response to draw, from these same filters.
 
 use crate::dsp::sample_rate;
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,36 @@ pub fn default_cells() -> Vec<Cell> {
         cell("peak", 5000.0, 1.0),
         cell("highshelf", 10_000.0, 0.71),
     ]
+}
+
+/// A curve the user saved by name: the six cells and the output gain.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preset {
+    pub name: String,
+    pub cells: Vec<Cell>,
+    pub gain_db: f32,
+}
+
+/// The most presets that can be saved, and the longest name.
+pub const MAX_PRESETS: usize = 50;
+pub const PRESET_NAME_LEN: usize = 40;
+
+/// Bring saved presets into range: named, no two with the same name, cells and gain in range.
+pub fn sanitize_presets(presets: &mut Vec<Preset>) {
+    let mut seen: Vec<String> = Vec::new();
+    presets.retain_mut(|p| {
+        p.name = p.name.trim().chars().take(PRESET_NAME_LEN).collect::<String>().trim_end().to_string();
+        let key = p.name.to_lowercase();
+        if p.name.is_empty() || seen.contains(&key) {
+            return false;
+        }
+        seen.push(key);
+        sanitize(&mut p.cells);
+        p.gain_db = sanitize_gain(p.gain_db);
+        true
+    });
+    presets.truncate(MAX_PRESETS);
 }
 
 /// Bring saved cells into range, and to exactly `CELLS` of them.
@@ -102,6 +132,30 @@ fn coefs(cell: &Cell) -> Coefs {
         _ => (1.0 + alpha * a, -2.0 * cos, 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * cos, 1.0 - alpha / a),
     };
     Coefs { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 }
+}
+
+/// Gain (dB) of one filter at `hz`: the size of its frequency response there.
+fn response_db(c: &Coefs, hz: f64) -> f64 {
+    let w = 2.0 * std::f64::consts::PI * hz / sample_rate() as f64;
+    let (c1, c2) = (w.cos(), (2.0 * w).cos());
+    let num = c.b0 * c.b0 + c.b1 * c.b1 + c.b2 * c.b2 + 2.0 * (c.b0 * c.b1 + c.b1 * c.b2) * c1 + 2.0 * c.b0 * c.b2 * c2;
+    let den = 1.0 + c.a1 * c.a1 + c.a2 * c.a2 + 2.0 * (c.a1 + c.a1 * c.a2) * c1 + 2.0 * c.a2 * c2;
+    10.0 * (num / den).max(1e-12).log10()
+}
+
+/// The lowest and highest frequency the editor shows.
+pub const CURVE_HZ: (f64, f64) = (20.0, 20_000.0);
+
+/// What the editor draws: the gain (dB, before the output gain) of all the cells together at `points`
+/// frequencies spread evenly on a log scale over CURVE_HZ, and of the cell `selected` alone (empty if none).
+pub fn curve(cells: &[Cell], points: usize, selected: Option<usize>) -> (Vec<f32>, Vec<f32>) {
+    let all: Vec<Coefs> = cells.iter().map(coefs).filter(|c| *c != FLAT).collect();
+    let one = selected.and_then(|i| cells.get(i)).map(coefs).filter(|c| *c != FLAT);
+    let points = points.clamp(2, 4096);
+    let hz = |i: usize| CURVE_HZ.0 * (CURVE_HZ.1 / CURVE_HZ.0).powf(i as f64 / (points - 1) as f64);
+    let total = (0..points).map(|i| all.iter().map(|c| response_db(c, hz(i))).sum::<f64>() as f32).collect();
+    let alone = one.map_or_else(Vec::new, |c| (0..points).map(|i| response_db(&c, hz(i)) as f32).collect());
+    (total, alone)
 }
 
 /// The output gain is limited to this, up or down (dB).
@@ -278,6 +332,34 @@ mod tests {
         let mut eq = Peq::default();
         eq.set(true, &default_cells(), f32::NAN);
         assert!(!eq.is_on());
+    }
+
+    #[test]
+    fn the_drawn_curve_matches_what_the_filter_does() {
+        // 3 points: 20 Hz, 632 Hz and 20 kHz. The curve at each must be what a tone through the EQ measures.
+        let cells = one("peak", 632.0, 9.0, 1.0);
+        let (total, alone) = curve(&cells, 3, Some(2));
+        for (i, hz) in [20.0, 632.46, 20_000.0].into_iter().enumerate() {
+            assert!((total[i] - measured_db(&cells, hz)).abs() < 0.3, "{hz} Hz: drawn {} measured {}", total[i], measured_db(&cells, hz));
+        }
+        assert!((total[1] - 9.0).abs() < 0.1 && total[0].abs() < 0.5);
+        assert_eq!(alone, total, "the only active cell alone is the whole curve");
+        let (flat, none) = curve(&default_cells(), 50, Some(0));
+        assert!(flat.iter().all(|d| d.abs() < 1e-6) && none.is_empty(), "flat cells draw a flat line");
+    }
+
+    #[test]
+    fn saved_presets_are_named_unique_and_in_range() {
+        let mut presets = vec![
+            Preset { name: "  Mine  ".into(), cells: vec![], gain_db: 40.0 },
+            Preset { name: "mine".into(), cells: default_cells(), gain_db: 0.0 },
+            Preset { name: "   ".into(), cells: default_cells(), gain_db: 0.0 },
+            Preset { name: "x".repeat(100), cells: default_cells(), gain_db: f32::NAN },
+        ];
+        sanitize_presets(&mut presets);
+        assert_eq!(presets.len(), 2);
+        assert_eq!((presets[0].name.as_str(), presets[0].cells.len(), presets[0].gain_db), ("Mine", CELLS, GAIN_RANGE));
+        assert_eq!((presets[1].name.chars().count(), presets[1].gain_db), (PRESET_NAME_LEN, 0.0));
     }
 
     #[test]

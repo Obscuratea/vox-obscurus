@@ -3,7 +3,7 @@
 #
 # It must be built on an older system than Arch, or it would need a newer glibc than Ubuntu, Mint or
 # Fedora have, so it runs inside Ubuntu 24.04:
-#   on this computer:  Scripts/appimage.sh --container     (needs podman; output in release/)
+#   on this computer:  Scripts/appimage.sh --container [--pro]     (needs podman; output in release/)
 #   on GitHub:         .github/workflows/appimage.yml runs it in an ubuntu:24.04 container
 #
 # Inside: Qt (the official 6.12 build), SoundTouch and the other libraries come along in the file.
@@ -12,15 +12,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=$PWD
-APP=$(grep -m1 '^name' Cargo.toml | cut -d'"' -f2)
-VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+. Scripts/edition.sh
 QT_VERSION=6.12.1
 
-if [ "${1:-}" = "--container" ]; then
+if [[ " $* " == *" --container "* ]]; then
     mkdir -p "$HOME/.cache/vox-appimage" release
     exec podman run --rm --network host \
         -v "$SRC:/src:Z" -v "$HOME/.cache/vox-appimage:/cache:Z" -w /src \
-        docker.io/library/ubuntu:24.04 Scripts/appimage.sh
+        -e PRO="${PRO:-0}" docker.io/library/ubuntu:24.04 Scripts/appimage.sh
 fi
 
 CACHE=${CACHE:-/cache}
@@ -29,7 +28,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "== Build tools and libraries"
 EXTRA=""
-grep -q "lilv" packaging/PKGBUILD && EXTRA="liblilv-dev"
+grep -q "lilv" "$PKGDIR/PKGBUILD" && EXTRA="liblilv-dev"
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends \
     build-essential clang libclang-dev cmake pkg-config git curl ca-certificates file patchelf \
@@ -59,14 +58,14 @@ echo "== Build $APP $VER"
 export CARGO_TARGET_DIR=$CACHE/target-$APP VOX_NO_KWINDOWSYSTEM=1
 export CFLAGS="-O2 -march=x86-64 -mtune=generic" CXXFLAGS="-O2 -march=x86-64 -mtune=generic"
 export RUSTFLAGS="-C target-cpu=x86-64"
-cargo build --release --locked
+cargo build --release --locked $FEATURES
 
 echo "== AppDir"
 APPDIR=$CACHE/AppDir-$APP
 rm -rf "$APPDIR"
-install -Dm755 "$CARGO_TARGET_DIR/release/$APP" "$APPDIR/usr/bin/$APP"
-install -Dm644 "packaging/$APP.desktop" "$APPDIR/usr/share/applications/$APP.desktop"
-install -Dm644 "packaging/$APP.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP.svg"
+install -Dm755 "$CARGO_TARGET_DIR/release/$BIN" "$APPDIR/usr/bin/$APP"
+install -Dm644 "$PKGDIR/$APP.desktop" "$APPDIR/usr/share/applications/$APP.desktop"
+install -Dm644 "$PKGDIR/$APP.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP.svg"
 # The AppImage's own icon (.DirIcon) has to be a PNG.
 mkdir -p "$APPDIR/usr/share/icons/hicolor/256x256/apps"
 rsvg-convert -w 256 -h 256 "packaging/$APP.svg" -o "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP.png"

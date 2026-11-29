@@ -11,8 +11,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-const REPO: &str = "Obscuratea/vox-obscurus";
-const PACKAGE: &str = "vox-obscurus";
+const REPO: &str = crate::edition::REPO;
+const PACKAGE: &str = crate::APP_ID;
 
 #[derive(Clone, Default, Serialize)]
 pub struct Status {
@@ -135,10 +135,13 @@ fn parse_release(text: &str, appimage: bool) -> Result<Option<Found>, String> {
     }
     let assets = json["assets"].as_array().cloned().unwrap_or_default();
     let pick = |matches: &dyn Fn(&str) -> bool| assets.iter().find(|a| a["name"].as_str().is_some_and(matches));
+    // Vox and Vox Pro share releases, so only files named after this edition ("vox-pro-0.5.0-...") are ours.
+    let ours = format!("{PACKAGE}-");
     let pkg = if appimage {
-        pick(&|n| n.ends_with(".AppImage") && n.contains("x86_64")).ok_or("That release has no AppImage yet.")?
+        pick(&|n| n.starts_with(&ours) && n.ends_with(".AppImage") && n.contains("x86_64")).ok_or("That release has no AppImage yet.")?
     } else {
-        pick(&|n| n.ends_with(".pkg.tar.zst") && n.contains("x86_64")).ok_or("That release has no package to install yet.")?
+        pick(&|n| n.starts_with(&ours) && n.ends_with(".pkg.tar.zst") && n.contains("x86_64"))
+            .ok_or("That release has no package to install yet.")?
     };
     let pkg_name = pkg["name"].as_str().unwrap_or_default().to_string();
     let url = pkg["browser_download_url"].as_str().unwrap_or_default().to_string();
@@ -345,6 +348,19 @@ mod tests {
         let evil = pkg.replace("https://github.com/", "https://example.com/");
         assert!(parse_release(&json(&format!("[{evil},{sha}]")), false).is_err(), "foreign download host is refused");
         assert!(parse_release(r#"{"tag_name":"v0.0.1","assets":[]}"#, false).unwrap().is_none(), "older: nothing to do");
+    }
+
+    #[test]
+    fn each_edition_takes_only_its_own_files_from_a_shared_release() {
+        let json = |assets: &str| format!(r#"{{"tag_name":"v9.0.0","body":"","assets":{assets}}}"#);
+        let url = format!("https://github.com/{REPO}/releases/download/v9.0.0");
+        let other = if PACKAGE == "vox-pro" { "vox-obscurus" } else { "vox-pro" };
+        let file = |app: &str, ext: &str| format!(r#"{{"name":"{app}-9.0.0-x86_64.{ext}","browser_download_url":"{url}/{app}.{ext}","size":1}}"#);
+        let assets = [other, PACKAGE].map(|app| [file(app, "AppImage"), file(app, "AppImage.sha256")].join(",")).join(",");
+        let found = parse_release(&json(&format!("[{assets}]")), true).unwrap().expect("found");
+        assert_eq!(found.url, format!("{url}/{PACKAGE}.AppImage"), "the other edition's AppImage comes first and is skipped");
+        let only_other = [file(other, "AppImage"), file(other, "AppImage.sha256")].join(",");
+        assert!(parse_release(&json(&format!("[{only_other}]")), true).is_err(), "a release with only the other edition is not ours");
     }
 
     #[test]

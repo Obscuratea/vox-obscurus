@@ -63,6 +63,44 @@ pub mod qobject {
         #[qinvokable]
         fn licenses(self: &Mixer) -> QString;
 
+        // The cells a new or flattened parametric EQ starts with (peq::default_cells), as JSON.
+        #[qinvokable]
+        #[cxx_name = "defaultEq"]
+        fn default_eq(self: &Mixer) -> QString;
+
+        // The response of EQ cells (JSON list, as saved) for the editor to draw: `{total: [dB...], selected: [dB...]}`
+        // at `points` frequencies from 20 Hz to 20 kHz on a log scale; `selected` is a cell index or -1. See peq::curve.
+        #[qinvokable]
+        #[cxx_name = "peqCurve"]
+        fn peq_curve(self: &Mixer, cells: &QString, points: i32, selected: i32) -> QString;
+
+        // Which app this is (Vox or Vox Pro) and its limits, as JSON (see edition.rs).
+        #[qinvokable]
+        fn edition(self: &Mixer) -> QString;
+
+        // Plugins (Vox Pro, see plugins.rs; Vox answers as if none are installed): the list of usable plugins
+        // ("" while the first scan runs), one plugin's controls, and whether plugins are switched off after a
+        // crash (and switching them back on).
+        #[qinvokable]
+        #[cxx_name = "pluginCatalog"]
+        fn plugin_catalog(self: &Mixer) -> QString;
+        #[qinvokable]
+        #[cxx_name = "pluginInfo"]
+        fn plugin_info(self: &Mixer, uri: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "pluginsRescan"]
+        fn plugins_rescan(self: &Mixer);
+        // Copy a dropped plugin (.clap file, .vst3 or .lv2 folder) into the user's plugin folder and rescan. Returns "" or what went wrong.
+        #[qinvokable]
+        #[cxx_name = "pluginsInstall"]
+        fn plugins_install(self: &Mixer, path: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "pluginsSafeMode"]
+        fn plugins_safe_mode(self: &Mixer) -> bool;
+        #[qinvokable]
+        #[cxx_name = "pluginsResume"]
+        fn plugins_resume(self: &Mixer);
+
         // Updates: `updateStatus` is JSON ({state, current, latest, notes, progress, message}); the other
         // three start work on a thread. See updater.rs.
         #[qinvokable]
@@ -219,7 +257,56 @@ impl qobject::Mixer {
     }
 
     fn licenses(&self) -> qobject::QString {
-        qobject::QString::from(include_str!("../THIRD_PARTY.txt"))
+        // Vox Pro is built with more crates (the plugin hosts), so it has its own list.
+        #[cfg(not(feature = "pro"))]
+        let credits = include_str!("../THIRD_PARTY.txt");
+        #[cfg(feature = "pro")]
+        let credits = include_str!("../pro/THIRD_PARTY.txt");
+        qobject::QString::from(credits)
+    }
+
+    fn default_eq(&self) -> qobject::QString {
+        qobject::QString::from(&serde_json::to_string(&crate::peq::default_cells()).unwrap_or_default())
+    }
+
+    fn peq_curve(&self, cells: &qobject::QString, points: i32, selected: i32) -> qobject::QString {
+        let mut cells: Vec<crate::peq::Cell> = serde_json::from_str(&cells.to_string()).unwrap_or_default();
+        crate::peq::sanitize(&mut cells);
+        let (total, alone) = crate::peq::curve(&cells, points.max(2) as usize, usize::try_from(selected).ok());
+        qobject::QString::from(&serde_json::json!({ "total": total, "selected": alone }).to_string())
+    }
+
+    fn edition(&self) -> qobject::QString {
+        qobject::QString::from(&crate::edition::json())
+    }
+
+    fn plugin_catalog(&self) -> qobject::QString {
+        qobject::QString::from(&crate::plugins::host().catalog())
+    }
+
+    fn plugin_info(&self, uri: &qobject::QString) -> qobject::QString {
+        qobject::QString::from(&crate::plugins::host().info(&uri.to_string()))
+    }
+
+    fn plugins_rescan(&self) {
+        crate::plugins::host().rescan();
+    }
+
+    fn plugins_install(&self, path: &qobject::QString) -> qobject::QString {
+        let result = crate::plugins::install(std::path::Path::new(&path.to_string()));
+        if result.is_ok() {
+            crate::plugins::host().rescan();
+        }
+        qobject::QString::from(&result.err().unwrap_or_default())
+    }
+
+    fn plugins_safe_mode(&self) -> bool {
+        crate::plugins::host().safe_mode()
+    }
+
+    fn plugins_resume(&self) {
+        crate::plugins::host().leave_safe_mode();
+        let _ = state().engine.sender.lock().unwrap().send(Command::ReloadPlugins);
     }
 
     fn update_status(&self) -> qobject::QString {

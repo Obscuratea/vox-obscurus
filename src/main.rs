@@ -1,18 +1,29 @@
 mod bridge;
 mod desktop;
 mod dsp;
+mod edition;
 mod engine;
 mod icons;
 mod peq;
+#[cfg(feature = "pro")]
+mod plug_clap;
+#[cfg(feature = "pro")]
+mod plug_vst3;
+mod plugin_slots;
+// Vox Pro hosts plugins; Vox gets a stand-in with the same names that does nothing.
+#[cfg(feature = "pro")]
+mod plugins;
+#[cfg(not(feature = "pro"))]
+#[path = "plugins_off.rs"]
+mod plugins;
 mod recorder;
 mod settings;
 mod shortcuts;
 mod stretch;
 mod updater;
 
-/// Which app this build is; code shared by Vox and Vox Pro asks these.
-pub const APP_NAME: &str = "Vox";
-pub const APP_ID: &str = "vox-obscurus";
+/// Which app this build is (see edition.rs).
+pub use edition::{APP_ID, APP_NAME};
 
 use cxx_qt_lib::{QQmlApplicationEngine, QUrl};
 use std::ffi::{CString, c_char};
@@ -24,7 +35,7 @@ use std::path::PathBuf;
 /// Returns None when another copy holds it; if the lock file can't be made, we run anyway.
 fn claim_single_instance() -> Option<Option<File>> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let Ok(file) = OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("vox-obscurus.lock"))
+    let Ok(file) = OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(format!("{APP_ID}.lock")))
     else {
         return Some(None);
     };
@@ -43,11 +54,16 @@ unsafe extern "C" {
 }
 
 fn main() {
+    #[cfg(feature = "pro")]
+    if std::env::var_os("LV2_PATH").is_none() {
+        // SAFETY: first thing in main, before any other thread exists.
+        unsafe { std::env::set_var("LV2_PATH", plugins::default_lv2_path()) };
+    }
     let Some(_instance) = claim_single_instance() else {
-        eprintln!("vox-obscurus: already running");
+        eprintln!("{APP_ID}: already running");
         // Launched from the app menu there's no terminal, so say it on the desktop too.
         let _ = std::process::Command::new("notify-send")
-            .args(["--app-name=Vox", "Vox is already running"])
+            .args([format!("--app-name={APP_NAME}"), format!("{APP_NAME} is already running")])
             .status();
         return;
     };
@@ -62,7 +78,8 @@ fn main() {
     let argc = args.len() as i32;
     std::mem::forget(args);
     let argv = Box::leak(argv.into_boxed_slice());
-    unsafe { vox_app_new(argc, argv.as_mut_ptr(), c"Vox".as_ptr()) };
+    let name = CString::new(APP_NAME).expect("no NUL in the name");
+    unsafe { vox_app_new(argc, argv.as_mut_ptr(), name.as_ptr()) };
     let mut qml = QQmlApplicationEngine::new();
     if let Some(qml) = qml.as_mut() {
         qml.load(&QUrl::from("qrc:/qt/qml/org/obscura/vox/qml/Main.qml"));

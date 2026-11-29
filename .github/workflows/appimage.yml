@@ -1,4 +1,4 @@
-# Builds the AppImage (Scripts/appimage.sh) in Ubuntu 24.04, so it runs on most current distributions.
+# Builds the AppImages of Vox and Vox Pro (Scripts/appimage.sh) in Ubuntu 24.04, so they run on most current distributions.
 # When a release is published it adds the AppImage and its checksum to that release; run by hand
 # (Actions > AppImage > Run workflow) it keeps them as a download on the run's page instead.
 name: AppImage
@@ -10,6 +10,14 @@ on:
 
 jobs:
   appimage:
+    name: appimage (${{ matrix.edition }})
+    strategy:
+      matrix:
+        include:
+          - edition: Vox
+            pro: "0"
+          - edition: Vox Pro
+            pro: "1"
     runs-on: ubuntu-latest
     container: ubuntu:24.04
     permissions:
@@ -21,15 +29,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /cache
-          key: appimage-${{ hashFiles('Cargo.lock', 'Scripts/appimage.sh') }}
-          restore-keys: appimage-
+          key: appimage-${{ matrix.pro }}-${{ hashFiles('Cargo.lock', 'Scripts/appimage.sh') }}
+          restore-keys: appimage-${{ matrix.pro }}-
 
       - name: Build the AppImage
-        run: CACHE=/cache Scripts/appimage.sh
+        run: CACHE=/cache PRO=${{ matrix.pro }} Scripts/appimage.sh
 
       - uses: actions/upload-artifact@v4
         with:
-          name: appimage
+          name: appimage-${{ matrix.pro == '1' && 'pro' || 'vox' }}
           path: release/*.AppImage*
 
       - name: Add it to the release

@@ -7,3 +7,6 @@
 /packaging/*.sha256
 aqtinstall.log
 *-usage-*.csv
+/pro/packaging/src
+/pro/packaging/pkg
+/pro/packaging/*.pkg.tar.zst
