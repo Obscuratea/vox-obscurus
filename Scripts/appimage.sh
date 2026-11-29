@@ -68,7 +68,7 @@ install -Dm644 "$PKGDIR/$APP.desktop" "$APPDIR/usr/share/applications/$APP.deskt
 install -Dm644 "$PKGDIR/$APP.svg" "$APPDIR/usr/share/icons/hicolor/scalable/apps/$APP.svg"
 # The AppImage's own icon (.DirIcon) has to be a PNG.
 mkdir -p "$APPDIR/usr/share/icons/hicolor/256x256/apps"
-rsvg-convert -w 256 -h 256 "packaging/$APP.svg" -o "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP.png"
+rsvg-convert -w 256 -h 256 "$PKGDIR/$APP.svg" -o "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP.png"
 install -Dm644 LICENSE "$APPDIR/usr/share/licenses/$APP/LICENSE"
 install -Dm644 THIRD_PARTY.txt "$APPDIR/usr/share/licenses/$APP/THIRD_PARTY.txt"
 

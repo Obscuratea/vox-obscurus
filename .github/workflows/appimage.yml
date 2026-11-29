@@ -12,6 +12,7 @@ jobs:
   appimage:
     name: appimage (${{ matrix.edition }})
     strategy:
+      fail-fast: false
       matrix:
         include:
           - edition: Vox
