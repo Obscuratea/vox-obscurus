@@ -1,9 +1,10 @@
-**Vox Obscurus is now Vox.**
+**Vox Pro is now part of Vox.** Every release has both: `vox-obscurus-…` files are Vox, `vox-pro-…` files are Vox Pro.
 
-- **AppImage:** runs on Ubuntu, Debian, Fedora, Bazzite, Mint, openSUSE and Arch. Updates itself.
-- Devices are now named *Vox Apps*, *Vox B1 (Mic)* and so on. Settings are kept.
-- Shows a message when PipeWire is missing or too old (needs 0.3.77+).
+- **EQ presets:** ready-made curves for voice, music and video, and genres (EDM, Pop, Rock, Hip hop, Classical).
+- **Your own EQ presets:** save a curve by name and use it on any input or output.
+- The EQ curve on screen now matches what you hear at every sample rate.
+- Vox Pro gets the EQ presets too, and every update Vox gets from now on.
 
-The Arch package is still available. The AppImage has no Glass blur on KDE.
+Already on Vox Pro 0.4.0? It updates once more from the old Vox Pro page, then from here.
 
-Tested on 7 distributions and CachyOS (niri). See [TESTING.md](https://github.com/Obscuratea/vox-obscurus/blob/main/TESTING.md).
+Tested on CachyOS (niri). See [TESTING.md](https://github.com/Obscuratea/vox-obscurus/blob/main/TESTING.md).

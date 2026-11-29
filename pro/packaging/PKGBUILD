@@ -2,7 +2,7 @@
 # Vox Pro is built from the same code as Vox, with the pro feature (see src/edition.rs).
 # Lives in pro/packaging/ so makepkg's src/ and pkg/ scratch folders never touch the Rust src/.
 pkgname=vox-pro
-pkgver=0.4.0
+pkgver=0.5.0
 pkgrel=1
 pkgdesc='Voice and audio mixer for PipeWire, with 8 strips, EQ, compressors, limiters and recording (Voicemeeter Potato style)'
 arch=('x86_64')
