@@ -23,10 +23,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache Rust, Qt and tools
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /cache
           key: appimage-${{ matrix.pro }}-${{ hashFiles('Cargo.lock', 'Scripts/appimage.sh') }}
@@ -35,7 +35,7 @@ jobs:
       - name: Build the AppImage
         run: CACHE=/cache PRO=${{ matrix.pro }} Scripts/appimage.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: appimage-${{ matrix.pro == '1' && 'pro' || 'vox' }}
           path: release/*.AppImage*

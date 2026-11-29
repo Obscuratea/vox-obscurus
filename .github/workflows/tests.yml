@@ -27,10 +27,10 @@ jobs:
           pipewire wireplumber qt6-base qt6-declarative kwindowsystem soundtouch libnotify curl lilv
           flac ffmpeg
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache Rust build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
