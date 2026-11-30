@@ -29,8 +29,8 @@ Item {
     readonly property real minIn: condensed ? 84 : 150
     readonly property real minOut: condensed ? 66 : 88
     // The strips always share out the whole width (closing the inspector widens them), inputs and outputs
-    // keeping their proportions.
-    readonly property real stretch: Math.max(1, room / Math.max(1, nIn * minIn + nOut * minOut))
+    // keeping their proportions. With every group hidden there is nothing to share out.
+    readonly property real stretch: nIn + nOut === 0 ? 1 : Math.max(1, room / (nIn * minIn + nOut * minOut))
     readonly property real inWidth: Math.floor(minIn * stretch)
     readonly property real outWidth: Math.floor(minOut * stretch)
     readonly property real contentWidth: nIn * inWidth + nOut * outWidth + gaps + 2 * pad
@@ -124,8 +124,9 @@ Item {
             id: strips
             spacing: sec.host.gap
             height: sec.height - 26
+            // A hidden group builds no strips (they would still take memory while invisible).
             Repeater {
-                model: sec.slots
+                model: sec.shown ? sec.slots : []
                 ChannelStrip {
                     required property int modelData
                     app: sec.host.app
@@ -153,7 +154,7 @@ Item {
         spacing: 8
         Header { app: sec.host.app; width: sec.width; title: sec.title; icon: sec.icon; sub: sec.sub; group: sec.group }
         Repeater {
-            model: sec.slots
+            model: sec.shown ? sec.slots : []
             ChannelRow {
                 required property int modelData
                 app: sec.host.app
