@@ -32,11 +32,55 @@ pub(super) struct Apps {
     /// PipeWire's "default" metadata, where a stream's `target.object` says which device it should play to.
     metadata: RefCell<Option<pw::metadata::Metadata>>,
     /// Programs the user dragged onto a strip, by name -> device. A program opens a new stream for every song or
-    /// video, so the move has to be re-applied to each new stream or it falls back to the default output.
+    /// video, so the move has to be re-applied to each new stream or it falls back to the default output
+    /// (WirePlumber doesn't remember it for new streams). Kept in `routes_file`, so the moves are still made
+    /// after Vox restarts, including for streams that started while it was closed.
     pins: RefCell<HashMap<String, String>>,
+    routes_file: Option<std::path::PathBuf>,
 }
 
 const PROP_MUTE: u32 = 0x10004;
+
+impl Apps {
+    /// Start with the moves saved in `file` (none if it's missing or unreadable).
+    pub(super) fn with_routes_file(file: Option<std::path::PathBuf>) -> Self {
+        let pins = file
+            .as_ref()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default();
+        Apps { pins: RefCell::new(pins), routes_file: file, ..Default::default() }
+    }
+
+    /// The device a program was moved to, if it was.
+    pub(super) fn pinned(&self, name: &str) -> Option<String> {
+        self.pins.borrow().get(name).cloned()
+    }
+
+    fn remember(&self, name: String, device: String) {
+        self.pins.borrow_mut().insert(name, device);
+        self.save_routes();
+    }
+
+    fn forget(&self, name: &str) {
+        if self.pins.borrow_mut().remove(name).is_some() {
+            self.save_routes();
+        }
+    }
+
+    /// Write the moves next to settings.json (through a temporary file, like the settings).
+    fn save_routes(&self) {
+        let Some(file) = &self.routes_file else { return };
+        let Ok(json) = serde_json::to_string_pretty(&*self.pins.borrow()) else { return };
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let tmp = file.with_extension("json.tmp");
+        if std::fs::write(&tmp, json).is_ok() {
+            let _ = std::fs::rename(&tmp, file);
+        }
+    }
+}
 
 fn read_mute(pod: &spa::pod::Pod) -> Option<bool> {
     let (_, value) = spa::pod::deserialize::PodDeserializer::deserialize_any_from(pod.as_bytes()).ok()?;
@@ -68,6 +112,17 @@ impl Apps {
     /// Keep the "default" metadata, which moving a stream writes to.
     pub(super) fn set_metadata(&self, metadata: pw::metadata::Metadata) {
         *self.metadata.borrow_mut() = Some(metadata);
+        // Streams listed before the metadata turned up couldn't be moved yet (at startup the order isn't fixed).
+        let waiting: Vec<(u32, String)> = self
+            .streams
+            .borrow()
+            .iter()
+            .filter(|(_, s)| !s.capture)
+            .filter_map(|(id, s)| self.pinned(&s.name).map(|device| (*id, device)))
+            .collect();
+        for (id, device) in waiting {
+            self.set_target(id, Some(&device));
+        }
     }
 
     /// A link appeared: it may connect a program to one of our devices.
@@ -121,9 +176,9 @@ impl Apps {
             _listener: listener,
         };
         if !stream.capture
-            && let Some(device) = self.pins.borrow().get(&stream.name)
+            && let Some(device) = self.pinned(&stream.name)
         {
-            self.set_target(id, Some(device));
+            self.set_target(id, Some(&device));
         }
         self.streams.borrow_mut().insert(id, stream);
         self.publish(&e.shared);
@@ -160,13 +215,13 @@ impl Apps {
         // WirePlumber moves the stream when its target.object changes (what Plasma's volume menu does too).
         let Some(name) = self.streams.borrow().get(&id).map(|s| s.name.clone()) else { return };
         self.set_target(id, Some(&device));
-        self.pins.borrow_mut().insert(name, device);
+        self.remember(name, device);
     }
 
     /// Undo a move: forget our pin and the stream's target, so it plays where it would by itself.
     pub(super) fn send_back(&self, id: u32) {
         let Some(name) = self.streams.borrow().get(&id).map(|s| s.name.clone()) else { return };
-        self.pins.borrow_mut().remove(&name);
+        self.forget(&name);
         // Deleting target.object (rather than setting another) also makes WirePlumber forget any target
         // it saved for the stream; it then links the stream to its own target or the default device.
         self.set_target(id, None);
@@ -216,5 +271,39 @@ impl Apps {
         }
         list.sort_by_key(|item| (item["name"].as_str().unwrap_or_default().to_lowercase(), item["id"].as_u64()));
         *shared.streams.lock().unwrap() = serde_json::Value::Array(list).to_string();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn temp_file(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("vox-routes-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir.join("app-routes.json")
+    }
+
+    #[test]
+    fn program_moves_are_remembered_across_restarts() {
+        let file = temp_file("remember");
+        let apps = Apps::with_routes_file(Some(file.clone()));
+        apps.remember("Firefox".into(), "vox_obscurus_media".into());
+        apps.remember("Discord".into(), "vox_obscurus_chat".into());
+        apps.forget("Discord");
+        // A new Vox reading the same file: Firefox still goes to Media, Discord was sent back.
+        let again = Apps::with_routes_file(Some(file));
+        assert_eq!(again.pinned("Firefox").as_deref(), Some("vox_obscurus_media"));
+        assert_eq!(again.pinned("Discord"), None);
+    }
+
+    #[test]
+    fn a_missing_or_broken_routes_file_means_no_moves() {
+        let file = temp_file("broken");
+        assert_eq!(Apps::with_routes_file(Some(file.clone())).pinned("Firefox"), None);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "{not json").unwrap();
+        assert_eq!(Apps::with_routes_file(Some(file)).pinned("Firefox"), None);
     }
 }

@@ -539,6 +539,11 @@ fn path() -> Option<PathBuf> {
     Some(base.join(crate::APP_ID).join("settings.json"))
 }
 
+/// Where the engine keeps which programs were moved to which strip (see engine/apps.rs).
+pub fn routes_path() -> Option<PathBuf> {
+    path().map(|p| p.with_file_name("app-routes.json"))
+}
+
 fn read(path: &std::path::Path) -> Option<Settings> {
     std::fs::read_to_string(path).ok().and_then(|json| Settings::from_json(&json))
 }

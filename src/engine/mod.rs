@@ -384,7 +384,7 @@ fn run(
         nodes: RefCell::default(),
         ports: RefCell::default(),
         links: RefCell::default(),
-        apps: Apps::default(),
+        apps: Apps::with_routes_file(crate::settings::routes_path()),
         ready: Cell::new(false),
         first: RefCell::new(None),
     });
