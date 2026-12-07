@@ -1,3 +1,3 @@
-**Fixed:** hiding every group (Inputs, Virtual and Outputs) made Vox use a lot of memory, up to several GB. It now uses less with groups hidden, not more.
+**Fixed:** Vox now remembers which strip you moved each program to. After you close and reopen Vox, or restart your PC, programs go back where you put them. Sending a program back with the arrow makes Vox forget the move.
 
 Works the same in Vox and Vox Pro.
