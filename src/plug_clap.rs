@@ -420,14 +420,28 @@ pub fn info(id: &str, rate: f64, max_block: usize) -> Option<String> {
                 } else {
                     "float"
                 };
-                let module = fixed(&pi.module);
-                let name = fixed(&pi.name);
-                params.push(serde_json::json!({
-                    "symbol": pi.id.to_string(),
-                    "name": if module.is_empty() { name } else { format!("{module} · {name}") },
+                // The plugin's section ("Sidechain/Filters" → "Sidechain · Filters"); the rack groups by it.
+                let group = fixed(&pi.module).split('/').filter(|s| !s.trim().is_empty()).collect::<Vec<_>>().join(" · ");
+                let mut param = serde_json::json!({
+                    "symbol": pi.id.to_string(), "name": fixed(&pi.name), "group": group,
                     "min": min, "max": max, "def": pi.default_value.clamp(min, max),
                     "kind": kind, "log": false, "unit": "", "options": options,
-                }));
+                    "bypass": pi.flags & CLAP_PARAM_IS_BYPASS != 0,
+                });
+                // Ask the plugin what values along the control mean, so the rack can show "10.0 ms", not "0.71".
+                if kind == "float" || kind == "int" {
+                    if let Some(to_text) = (*pp).value_to_text {
+                        let points = (0..=crate::param_text::POINTS)
+                            .filter_map(|i| {
+                                let v = min + (max - min) * i as f64 / crate::param_text::POINTS as f64;
+                                let mut buf = [0 as c_char; 128];
+                                to_text(inst.plugin, pi.id, v, buf.as_mut_ptr(), 128).then(|| (v, fixed(&buf)))
+                            })
+                            .collect();
+                        crate::param_text::merge(&mut param, crate::param_text::readout(points));
+                    }
+                }
+                params.push(param);
             }
         }
         let _ = (rate, max_block);

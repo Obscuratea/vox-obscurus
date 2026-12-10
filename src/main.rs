@@ -6,6 +6,8 @@ mod engine;
 mod icons;
 mod peq;
 #[cfg(feature = "pro")]
+mod param_text;
+#[cfg(feature = "pro")]
 mod plug_clap;
 #[cfg(feature = "pro")]
 mod plug_vst3;

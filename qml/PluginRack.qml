@@ -68,17 +68,87 @@ Item {
     // ---- How one control is shown ----
     function isLog(p) { return p.max > 0 && p.max > p.min && (p.log || (p.min > 0 && p.max / p.min >= 1000)); }
     function low(p) { return p.min > 0 ? p.min : p.max * 1e-5; }
-    function shown(p, v) {
-        const tidy = x => Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2);
-        switch (p.unit) {
-        case "db": return app.db(v);
+    function tidy(x) { return Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2); }
+    function inUnit(unit, v) {
+        switch (unit) {
+        case "db": return app.db(Math.abs(v) < 0.05 ? 0 : v);   // a plugin's "0 dB" is often a hair off zero
         case "hz": return v >= 1000 ? tidy(v / 1000) + " kHz" : tidy(v) + " Hz";
-        case "ms": return tidy(v) + " ms";
+        case "ms": return Math.abs(v) >= 1000 ? tidy(v / 1000) + " s" : tidy(v) + " ms";
         case "s": return tidy(v) + " s";
         case "pc": return tidy(v) + " %";
         case "G": return v <= 1e-6 ? "−∞ dB" : app.db(20 * Math.log(v) / Math.LN10);   // a gain factor
+        case "": return tidy(v);
         }
-        return p.kind === "int" ? Math.round(v).toString() : tidy(v);
+        return tidy(v) + (/^[:x×]/.test(unit) ? "" : " ") + unit;
+    }
+    // The number a CLAP or VST3 plugin means by raw value v, from what it said at points along the control
+    // (plugins.rs: param_text). Between points: along a log scale when both ends are the same sign, as times
+    // and frequencies mostly are; null where the plugin said −∞.
+    function fromCurve(curve, v) {
+        if (v <= curve[0][0]) return curve[0][1];
+        const last = curve[curve.length - 1];
+        if (v >= last[0]) return last[1];
+        let i = 1;
+        while (curve[i][0] < v) i++;
+        const [x0, y0] = curve[i - 1], [x1, y1] = curve[i];
+        const t = (v - x0) / (x1 - x0);
+        if (y0 === null || y1 === null) return t < 0.5 ? y0 : y1;
+        if (y0 * y1 > 0 && Math.abs(y1 / y0) > 1.5) return Math.sign(y0) * Math.exp(Math.log(Math.abs(y0)) + t * (Math.log(Math.abs(y1)) - Math.log(Math.abs(y0))));
+        return y0 + t * (y1 - y0);
+    }
+    function nearest(points, v) {
+        let best = points[0];
+        for (const q of points) if (Math.abs(q[0] - v) < Math.abs(best[0] - v)) best = q;
+        return best[1];
+    }
+    function shown(p, v) {
+        if (p.curve && p.curve.length >= 2) {
+            const n = fromCurve(p.curve, v);
+            return n === null ? (p.unit === "db" ? "−∞ dB" : "−∞") : inUnit(p.unit, n);
+        }
+        if (p.texts && p.texts.length >= 1) return nearest(p.texts, v);
+        if (p.kind === "int" && p.options && p.options.length > 0) return nearest(p.options.map(o => [o.value, o.label]), v);
+        return p.kind === "int" && p.unit === "" ? Math.round(v).toString() : inUnit(p.unit, v);
+    }
+
+    // ---- How the controls are laid out ----
+    // Switches that only drive a plugin's own window (LSP's graphs and overlays) are left out, and so is the
+    // plugin's own bypass: the chain has an on/off switch for each plugin.
+    function hidden(p) { return p.bypass === true || /^bypass$/i.test(p.name) || /visibility|overlay|graph analysis/i.test(p.name); }
+    // Where a control goes when the plugin doesn't say: the controls that shape the sound come first,
+    // the levels after them, and the sidechain, filters and the like are folded away.
+    function sectionOf(p) {
+        if (p.group) return p.group;
+        const n = p.name;
+        if (/side ?chain|\blink\b/i.test(n)) return "Sidechain";
+        if (/high-?pass|low-?pass|\b[hl]pf\b|filter/i.test(n)) return "Filters";
+        if (/hysteresis/i.test(n)) return "Hysteresis";
+        if (/\b(input|output|dry|wet|make-?up)\b.*\b(gain|level|volume)\b|dry\s*\/\s*wet|\bmix\b|balance/i.test(n)) return "Levels";
+        return "";
+    }
+    function foldedAtFirst(name) { return /side ?chain|filter|hysteresis|link|advanced|analy|routing|midi/i.test(name); }
+    readonly property var sections: {
+        if (!info) return [];
+        const order = [], by = {};
+        for (const p of info.params) {
+            if (hidden(p)) continue;
+            const name = sectionOf(p);
+            if (!(name in by)) { by[name] = []; order.push(name); }
+            by[name].push(p);
+        }
+        // The plugin's own first, then ours; anything folded at first goes to the bottom.
+        const rank = name => name === "" ? 0 : foldedAtFirst(name) ? 2 : 1;
+        let ranked = [];   // keeps the plugin's order within a rank
+        for (const r of [0, 1, 2]) ranked = ranked.concat(order.filter(name => rank(name) === r));
+        return ranked.map(name => ({ name: name === "" ? "Main" : name, params: by[name] }));
+    }
+    // Folding is kept per section name while Vox runs, so Sidechain stays open from one plugin to the next.
+    property var opened: ({})
+    function isOpen(section) { return section.name in opened ? opened[section.name] : !foldedAtFirst(section.name); }
+    function fold(section) {
+        const o = Object.assign({}, opened);
+        o[section.name] = !isOpen(section);
+        opened = o;
     }
 
     // Inside the app frame, over the mixer page: the top bar, rail and status bar stay.
@@ -489,130 +559,76 @@ Item {
                         Layout.fillHeight: true
                         clip: true
                         contentWidth: width
-                        contentHeight: grid.implicitHeight
+                        contentHeight: sectionList.implicitHeight
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 6 }
-                        GridLayout {
-                            id: grid
+                        Column {
+                            id: sectionList
                             width: controls.width - 12
-                            columns: Math.max(1, Math.floor(width / 300))
-                            columnSpacing: 28
-                            rowSpacing: 14
+                            spacing: 18
                             Repeater {
-                                // Switches that only drive a plugin's own window (LSP's graphs and overlays) are left out.
-                                model: rack.info ? rack.info.params.filter(p => !/visibility|overlay|graph analysis/i.test(p.name)) : []
-                                Item {
-                                    id: cell
+                                model: rack.sections
+                                Column {
+                                    id: section
                                     required property var modelData
-                                    readonly property var p: modelData
-                                    readonly property real value: rack.valueOf(p)
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 260
-                                    Layout.preferredHeight: 36
-
-                                    // A switch
-                                    RowLayout {
-                                        visible: cell.p.kind === "toggle"
-                                        anchors.fill: parent
-                                        spacing: 8
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: cell.p.name
-                                            color: rack.app.dim
-                                            font.pixelSize: 11
-                                            elide: Text.ElideRight
-                                        }
-                                        Toggle {
-                                            app: rack.app
-                                            checked: cell.value > (cell.p.min + cell.p.max) / 2
-                                            onToggled: rack.setParam(cell.p.symbol, checked ? cell.p.min : cell.p.max)
-                                        }
-                                    }
-                                    // A choice
-                                    RowLayout {
-                                        visible: cell.p.kind === "pick"
-                                        anchors.fill: parent
-                                        spacing: 8
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: cell.p.name
-                                            color: rack.app.dim
-                                            font.pixelSize: 11
-                                            elide: Text.ElideRight
-                                        }
-                                        TextButton {
-                                            id: pickButton
-                                            app: rack.app
-                                            implicitHeight: 28
-                                            Layout.maximumWidth: 170
-                                            readonly property var chosen: {
-                                                let best = null;
-                                                for (const o of cell.p.options) if (best === null || Math.abs(o.value - cell.value) < Math.abs(best.value - cell.value)) best = o;
-                                                return best;
+                                    readonly property bool open: rack.isOpen(modelData)
+                                    width: sectionList.width
+                                    spacing: 10
+                                    // The heading folds the section; with only one section there is nothing to fold.
+                                    Rectangle {
+                                        visible: rack.sections.length > 1
+                                        width: parent.width
+                                        height: 26
+                                        radius: rack.app.soft ? 8 : 0
+                                        color: headMouse.containsMouse ? rack.app.hover : "transparent"
+                                        Row {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: 6
+                                            spacing: 8
+                                            Text {
+                                                text: section.open ? "▾" : "▸"
+                                                color: rack.app.dim
+                                                font.pixelSize: 11
+                                                anchors.verticalCenter: parent.verticalCenter
                                             }
-                                            text: (chosen ? chosen.label : "") + "  ▾"
-                                            onClicked: pickMenu.open()
-                                            Popup {
-                                                id: pickMenu
-                                                y: pickButton.height + 4
-                                                x: pickButton.width - width
-                                                width: 220
-                                                height: Math.min(implicitHeight, 320)
-                                                padding: 6
-                                                background: Rectangle { radius: rack.app.soft ? 12 : 0; color: Qt.tint(rack.app.bg, Qt.alpha(rack.app.ink, 0.06)); border.color: rack.app.line2 }
-                                                contentItem: ListView {
-                                                    implicitHeight: contentHeight
-                                                    clip: true
-                                                    boundsBehavior: Flickable.StopAtBounds
-                                                    model: cell.p.options
-                                                    delegate: Rectangle {
-                                                        id: option
-                                                        required property var modelData
-                                                        width: ListView.view.width
-                                                        height: 28
-                                                        radius: rack.app.soft ? 8 : 0
-                                                        color: optionMouse.containsMouse ? rack.app.hover : "transparent"
-                                                        Text {
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            x: 10
-                                                            width: parent.width - 20
-                                                            text: option.modelData.label
-                                                            elide: Text.ElideRight
-                                                            color: pickButton.chosen && pickButton.chosen.value === option.modelData.value ? rack.app.accent : rack.app.ink
-                                                            font.pixelSize: 12
-                                                        }
-                                                        MouseArea {
-                                                            id: optionMouse
-                                                            anchors.fill: parent
-                                                            hoverEnabled: true
-                                                            cursorShape: Qt.PointingHandCursor
-                                                            onClicked: { rack.setParam(cell.p.symbol, option.modelData.value); pickMenu.close(); }
-                                                        }
-                                                    }
-                                                }
+                                            Text {
+                                                text: rack.app.t(section.modelData.name).toUpperCase()
+                                                color: rack.app.dim
+                                                font.pixelSize: 11
+                                                font.weight: Font.DemiBold
+                                                font.letterSpacing: 1.2
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                            Text {
+                                                visible: !section.open
+                                                text: section.modelData.params.length.toString()
+                                                color: rack.app.faint
+                                                font.pixelSize: 11
+                                                anchors.verticalCenter: parent.verticalCenter
                                             }
                                         }
+                                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: rack.app.line }
+                                        MouseArea {
+                                            id: headMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: rack.fold(section.modelData)
+                                        }
                                     }
-                                    // A range
-                                    ToneSlider {
-                                        visible: cell.p.kind === "int" || cell.p.kind === "float"
-                                        anchors.fill: parent
-                                        app: rack.app
-                                        label: cell.p.name
-                                        readonly property bool logScale: rack.isLog(cell.p)
-                                        readonly property real lo: rack.low(cell.p)
-                                        from: logScale ? Math.log(lo) / Math.LN10 : cell.p.min
-                                        to: logScale ? Math.log(cell.p.max) / Math.LN10 : cell.p.max
-                                        step: cell.p.kind === "int" && !logScale ? 1 : (to - from) / 400
-                                        wheelStep: cell.p.kind === "int" && !logScale ? 1 : (to - from) / 100
-                                        centered: !logScale && cell.p.min < 0 && cell.p.max > 0
-                                        resetValue: logScale ? Math.log(Math.max(lo, cell.p.def)) / Math.LN10 : cell.p.def
-                                        value: logScale ? Math.log(Math.max(lo, cell.value)) / Math.LN10 : cell.value
-                                        format: v => rack.shown(cell.p, logScale ? (v <= from + 1e-6 && cell.p.min <= 0 ? cell.p.min : Math.pow(10, v)) : v)
-                                        onMoved: v => {
-                                            let out = logScale ? (v <= from + 1e-6 && cell.p.min <= 0 ? cell.p.min : Math.pow(10, v)) : v;
-                                            if (cell.p.kind === "int") out = Math.round(out);
-                                            rack.setParam(cell.p.symbol, Math.max(cell.p.min, Math.min(cell.p.max, out)));
+                                    GridLayout {
+                                        visible: section.open
+                                        width: parent.width
+                                        columns: Math.max(1, Math.floor(width / 300))
+                                        columnSpacing: 28
+                                        rowSpacing: 14
+                                        Repeater {
+                                            model: section.modelData.params
+                                            PluginControl {
+                                                required property var modelData
+                                                view: rack
+                                                p: modelData
+                                            }
                                         }
                                     }
                                 }

@@ -484,6 +484,8 @@ impl World {
         let (toggled, integer, enumeration) = (core("toggled"), core("integer"), core("enumeration"));
         let (logarithmic, hidden) = (props("logarithmic"), props("notOnGUI"));
         let (unit, unit_symbol) = (units("unit"), units("symbol"));
+        let (port_group, label) = (w.new_uri("http://lv2plug.in/ns/ext/port-groups#group"), w.new_uri("http://www.w3.org/2000/01/rdf-schema#label"));
+        let lv2_name = core("name");
         let mut params = Vec::new();
         for port in plugin.ports_with_type(livi::PortType::ControlInput) {
             let Some(raw) = plugin.raw().port_by_index(port.index.0) else { continue };
@@ -506,8 +508,12 @@ impl World {
                 Some(uri) => uri.rsplit('#').next().map(str::to_string),
                 None => w.find_nodes(Some(&node), &unit_symbol, None).iter().next().and_then(|s| s.as_str().map(str::to_string)),
             });
+            // The plugin's section, if it puts its ports in groups; the rack groups by it.
+            let group = raw.get(&port_group).and_then(|g| {
+                [&lv2_name, &label].into_iter().find_map(|p| w.find_nodes(Some(&g), p, None).iter().next().and_then(|n| n.as_str().map(str::to_string)))
+            });
             params.push(serde_json::json!({
-                "symbol": port.symbol, "name": port.name,
+                "symbol": port.symbol, "name": port.name, "group": group.unwrap_or_default(),
                 "min": min, "max": max, "def": port.default_value.clamp(min, max),
                 "kind": if toggle { "toggle" } else if pick { "pick" } else if raw.has_property(&integer) { "int" } else { "float" },
                 "log": raw.has_property(&logarithmic),
@@ -728,6 +734,15 @@ mod tests {
         }
         println!("{ok} ran, {} did not: {bad:#?}", bad.len());
         assert!(bad.is_empty());
+    }
+
+    /// Prints one plugin's controls as the rack gets them: VOX_PLUGIN_INFO=<uri or clap:/vst3: id>.
+    #[test]
+    #[ignore]
+    fn print_a_plugins_controls() {
+        let Some(uri) = std::env::var_os("VOX_PLUGIN_INFO") else { return };
+        let world = World::load().expect("lilv world");
+        println!("{}", world.info(uri.to_str().unwrap()));
     }
 
     /// Writes the plugin list and one plugin's controls where the preview harness reads them (VOX_PLUGIN_DUMP=dir).

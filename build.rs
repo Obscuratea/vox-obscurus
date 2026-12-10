@@ -32,6 +32,7 @@ fn main() {
         "qml/PeqCurve.qml",
         "qml/PeqEditor.qml",
         "qml/PluginRack.qml",
+        "qml/PluginControl.qml",
         "qml/StreamList.qml",
         "qml/DevicePicker.qml",
         "qml/TextButton.qml",

@@ -552,6 +552,16 @@ pub fn info(id: &str, rate: f64, max_block: usize) -> Option<String> {
         let name = scan_file(Path::new(path)).into_iter().find(|f| f.id.ends_with(&format!("|{cid}"))).map(|f| f.name).unwrap_or_default();
         let mut params = Vec::new();
         if let Some(c) = &inst.controller {
+            // The plugin's sections, by unit id; the root unit (0) is no section.
+            let mut sections: HashMap<i32, String> = HashMap::new();
+            if let Some(units) = c.cast::<IUnitInfo>() {
+                for u in 0..units.getUnitCount() {
+                    let mut ui: UnitInfo = std::mem::zeroed();
+                    if units.getUnitInfo(u, &mut ui) == kResultOk && ui.id != 0 {
+                        sections.insert(ui.id, wide(&ui.name));
+                    }
+                }
+            }
             for i in 0..inst.param_count() {
                 let mut pi: ParameterInfo = std::mem::zeroed();
                 if c.getParameterInfo(i, &mut pi) != kResultOk {
@@ -583,13 +593,30 @@ pub fn info(id: &str, rate: f64, max_block: usize) -> Option<String> {
                 } else {
                     "float"
                 };
-                let title = wide(&pi.title);
-                params.push(serde_json::json!({
-                    "symbol": pi.id.to_string(), "name": title,
+                let mut param = serde_json::json!({
+                    "symbol": pi.id.to_string(), "name": wide(&pi.title),
+                    "group": sections.get(&pi.unitId).cloned().unwrap_or_default(),
                     "min": min, "max": max,
                     "def": c.normalizedParamToPlain(pi.id, pi.defaultNormalizedValue).clamp(min, max),
-                    "kind": kind, "log": false, "unit": wide(&pi.units), "options": options,
-                }));
+                    "kind": kind, "log": false, "unit": crate::param_text::unit_name(&wide(&pi.units)), "options": options,
+                    "bypass": pi.flags & ParameterInfo_::ParameterFlags_::kIsBypass != 0,
+                });
+                // Ask the plugin what values along the control mean, so the rack shows them as the plugin would.
+                if kind == "float" || kind == "int" {
+                    let points = (0..=crate::param_text::POINTS)
+                        .filter_map(|s| {
+                            let norm = s as f64 / crate::param_text::POINTS as f64;
+                            let mut text: String128 = [0; 128];
+                            (c.getParamStringByValue(pi.id, norm, &mut text) == kResultOk).then(|| {
+                                // Some plugins write only the number and give the unit on its own.
+                                let (t, u) = (wide(&text), wide(&pi.units));
+                                (c.normalizedParamToPlain(pi.id, norm), if u.is_empty() || t.contains(u.trim()) { t } else { format!("{t} {u}") })
+                            })
+                        })
+                        .collect();
+                    crate::param_text::merge(&mut param, crate::param_text::readout(points));
+                }
+                params.push(param);
             }
         }
         Some(serde_json::json!({ "uri": id, "name": name, "stereo": inst.channels == 2, "params": params }).to_string())
