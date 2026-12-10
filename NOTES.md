@@ -1,3 +1,3 @@
-**Fixed:** Vox now remembers which strip you moved each program to. After you close and reopen Vox, or restart your PC, programs go back where you put them. Sending a program back with the arrow makes Vox forget the move.
+**New in Vox Pro:** plugin controls now show real values, like 20 ms, −24 dB or 1.2 kHz, for CLAP and VST3 plugins too, instead of raw numbers. Controls are also grouped: the main ones come first, then levels, and sidechain and filter controls are folded away until you open them.
 
-Works the same in Vox and Vox Pro.
+Vox (free) is unchanged in this release.
