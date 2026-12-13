@@ -18,6 +18,7 @@ fn main() {
         "qml/OrbitView.qml",
         "qml/OrbitNode.qml",
         "qml/OrbitCard.qml",
+        "qml/Lens.qml",
         "qml/RoutingView.qml",
         "qml/EqView.qml",
         "qml/Inspector.qml",

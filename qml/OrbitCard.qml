@@ -221,9 +221,14 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
                 spacing: 8
+                TextButton { Layout.fillWidth: true; app: card.app; text: "Lens"; onClicked: card.app.lens = true }
+                TextButton { Layout.fillWidth: true; app: card.app; text: "All settings"; onClicked: card.app.cardFull = true }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
                 TextButton { Layout.fillWidth: true; app: card.app; text: "Edit EQ"; onClicked: card.app.openEq(card.kind, card.slot) }
                 TextButton { visible: card.app.pro; Layout.fillWidth: true; app: card.app; text: "Plugins"; onClicked: card.app.openRack(card.kind, card.slot) }
-                TextButton { Layout.fillWidth: true; app: card.app; text: "All settings"; onClicked: card.app.cardFull = true }
             }
         }
     }

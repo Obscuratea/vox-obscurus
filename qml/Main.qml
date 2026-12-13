@@ -240,6 +240,8 @@ ApplicationWindow {
     // In Orbit the side panel is the card (OrbitCard.qml); "All settings" swaps in the full inspector until
     // another channel is picked. `--full` is a dev aid for screenshots.
     property bool cardFull: false
+    // Lens (Lens.qml): the picked channel opened up over the Orbit page. `--lens` is a dev aid for screenshots.
+    property bool lens: Qt.application.arguments.indexOf("--lens") >= 0
     // Settings-page preferences (settings.rs Prefs).
     readonly property var prefs: cfg.prefs || ({})
     function setPref(mutate) { change(c => { c.prefs = c.prefs || {}; mutate(c.prefs); }); }
@@ -253,7 +255,7 @@ ApplicationWindow {
     property var sel: ({ kind: arg("--sel", "strip:0").split(":")[0], index: parseInt(arg("--sel", "strip:0").split(":")[1]) })
     property bool sheetOpen: arg("--insp", "") === "1"
     readonly property bool inspWanted: dockable ? (arg("--insp", "") !== "" ? arg("--insp", "") === "1" : ui.inspector !== false) : sheetOpen
-    readonly property bool inspShown: view === "mixer" && inspWanted && rackTarget === null
+    readonly property bool inspShown: view === "mixer" && inspWanted && rackTarget === null && !(orbit && lens)
     function selectChannel(kind, index, open) {
         sel = { kind: kind, index: index };
         if (!open) return;
@@ -1078,7 +1080,7 @@ ApplicationWindow {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: { win.view = "mixer"; win.rackTarget = null; if (!look.on) win.setUi(u => u.orbit = look.modelData.orbit); }
+                                        onClicked: { win.view = "mixer"; win.rackTarget = null; win.lens = false; if (!look.on) win.setUi(u => u.orbit = look.modelData.orbit); }
                                     }
                                 }
                             }
@@ -1183,8 +1185,13 @@ ApplicationWindow {
                     MixerView { anchors.fill: parent; visible: win.view === "mixer" && win.rackTarget === null && !win.orbit; app: win }
                     Loader {
                         anchors.fill: parent
-                        active: win.view === "mixer" && win.rackTarget === null && win.orbit
+                        active: win.view === "mixer" && win.rackTarget === null && win.orbit && !win.lens
                         sourceComponent: OrbitView { app: win }
+                    }
+                    Loader {
+                        anchors.fill: parent
+                        active: win.view === "mixer" && win.rackTarget === null && win.orbit && win.lens
+                        sourceComponent: Lens { app: win }
                     }
                     // The plugin rack takes the mixer page's place while it is open.
                     Loader {
