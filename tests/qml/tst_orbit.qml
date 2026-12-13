@@ -119,7 +119,7 @@ Item {
             compare(fakeApp.picked, "strip:2");
             mouseClick(node("B1"));
             compare(fakeApp.picked, "bus:2");
-            compare(view.beams.filter(b => b.mine).length, 0, "an output picked: no source is lit");
+            compare(view.beams.filter(b => b.mine).map(b => b.from.index), [0, 3], "an output picked: the beams reaching it (Mic, Media) are lit");
         }
         function test_folding_a_group_makes_one_node_and_merges_its_beams() {
             view.fold("virt");

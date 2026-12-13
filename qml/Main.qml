@@ -136,6 +136,7 @@ ApplicationWindow {
         mixer.trayUpdate(trayState)
         bootPrefs = { rate: prefs.sample_rate || 48000, latency: prefs.latency || "balanced" }
         reshape()
+        if (Qt.application.arguments.indexOf("--full") >= 0) cardFull = true
         if (Qt.application.arguments.indexOf("--licences") >= 0) Overlay.overlay.parent = page
         if (cfg.check_updates !== false && Qt.application.arguments.indexOf("--screenshot") < 0) mixer.updateCheck()
         if (prefs.restore_scene && prefs.last_scene) {
@@ -236,6 +237,9 @@ ApplicationWindow {
     // The mixer page as Orbit (OrbitView.qml) in place of the strips; narrow windows keep the rows.
     // `--orbit` is a dev aid for screenshots.
     readonly property bool orbit: (!!ui.orbit || Qt.application.arguments.indexOf("--orbit") >= 0) && !mini
+    // In Orbit the side panel is the card (OrbitCard.qml); "All settings" swaps in the full inspector until
+    // another channel is picked. `--full` is a dev aid for screenshots.
+    property bool cardFull: false
     // Settings-page preferences (settings.rs Prefs).
     readonly property var prefs: cfg.prefs || ({})
     function setPref(mutate) { change(c => { c.prefs = c.prefs || {}; mutate(c.prefs); }); }
@@ -354,7 +358,10 @@ ApplicationWindow {
     // "Remove this?" waiting for an answer, as "kind:index:label" of the channel (see Inspector), or "".
     // Picking another channel drops the question. `--ask 1` asks about the selected channel, for screenshots.
     property string removeAsk: arg("--ask", "") !== "" ? sel.kind + ":" + sel.index + ":" + ((sel.kind === "bus" ? cfg.buses : cfg.strips)[sel.index] || blank).label : ""
-    onSelChanged: if (removeAsk !== "" && !removeAsk.startsWith(sel.kind + ":" + sel.index + ":")) removeAsk = ""
+    onSelChanged: {
+        if (removeAsk !== "" && !removeAsk.startsWith(sel.kind + ":" + sel.index + ":")) removeAsk = "";
+        cardFull = false;
+    }
     // Stands in for a channel that has just gone, until the views catch up.
     readonly property var blank: ({ label: "", name: "", routes: [], eq: [], gain_db: 0 })
     // The fixed badge: IN1, V2, A1, B1. Names can change; these never do, so buttons keep their size.
@@ -1216,7 +1223,7 @@ ApplicationWindow {
                 }
                 Inspector {
                     id: inspector
-                    visible: win.inspShown
+                    visible: win.inspShown && (!win.orbit || win.cardFull)
                     docked: win.dockable
                     app: win
                     width: win.mini ? parent.width : win.width >= 1500 ? 340 : 320
@@ -1225,6 +1232,14 @@ ApplicationWindow {
                     y: parent.height - height
                     Rectangle { visible: !win.mini; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 1; color: win.line }
                     Rectangle { visible: win.mini; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: win.line }
+                }
+                OrbitCard {
+                    visible: win.inspShown && win.orbit && !win.cardFull
+                    docked: win.dockable
+                    app: win
+                    x: inspector.x; y: inspector.y
+                    width: inspector.width; height: inspector.height
+                    Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 1; color: win.line }
                 }
 
                 // What just happened ("Scene: Stream", "System output is now…"), for a few seconds.

@@ -120,6 +120,8 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
+            // Opened from Orbit's card: back to it.
+            IconButton { visible: insp.app.orbit === true; app: insp.app; icon: "back"; tip: "Back to the card"; onClicked: insp.app.cardFull = false }
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 36

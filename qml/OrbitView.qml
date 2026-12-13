@@ -92,6 +92,7 @@ Item {
     function pick(kind, index) { lit = true; app.pickChannel(kind, index); }
     function unpick() { if (!lit) return; lit = false; if (app.inspShown) app.closeInspector(); }
     readonly property bool selIsStrip: lit && app.sel.kind === "strip"
+    readonly property bool selIsBus: lit && app.sel.kind === "bus"
     // Moves the dots along the picked source's beams; runs only while they can be seen.
     property real phase: 0
     NumberAnimation on phase {
@@ -105,7 +106,9 @@ Item {
             let n = 0;
             for (const s of a.members) for (const o of b.members) if (routed(s, o)) n++;
             if (n === 0) continue;
-            out.push({ from: a, to: b, count: n, mine: selIsStrip && a.members.indexOf(app.sel.index) >= 0 });
+            // Lit: the beams leaving the picked source, or the beams reaching the picked output.
+            const mine = selIsStrip && a.members.indexOf(app.sel.index) >= 0 || selIsBus && b.members.indexOf(app.sel.index) >= 0;
+            out.push({ from: a, to: b, count: n, mine: mine });
         }
         // The picked source's beams last, so they are drawn on top.
         out.sort((p, q) => (p.mine ? 1 : 0) - (q.mine ? 1 : 0));
