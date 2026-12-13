@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 
 fn search_dirs() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    vec![home.join(".local/share/icons"), home.join(".icons"), PathBuf::from("/usr/share/icons")]
+    let xdg = std::env::var("XDG_DATA_DIRS").ok();
+    let mut dirs = vec![home.join(".local/share/icons"), home.join(".icons")];
+    dirs.extend(data_dirs(xdg.as_deref()).into_iter().map(|d| d.join("icons")));
+    dirs
 }
 
 /// The icon theme named in Plasma's settings.
@@ -92,6 +95,45 @@ pub fn lookup(name: &str) -> String {
             }
         }
     }
-    let pixmap = PathBuf::from(format!("/usr/share/pixmaps/{name}.png"));
-    if pixmap.is_file() { format!("file://{}", pixmap.display()) } else { String::new() }
+    let xdg = std::env::var("XDG_DATA_DIRS").ok();
+    data_dirs(xdg.as_deref())
+        .into_iter()
+        .map(|d| d.join("pixmaps").join(format!("{name}.png")))
+        .find(|p| p.is_file())
+        .map(|p| format!("file://{}", p.display()))
+        .unwrap_or_default()
+}
+
+/// The shared data folders icons and pixmaps live under: /usr/share, and in the Nix build also every folder
+/// in XDG_DATA_DIRS (`xdg`), as NixOS has no /usr/share.
+#[cfg_attr(not(vox_nix), allow(unused_variables))]
+fn data_dirs(xdg: Option<&str>) -> Vec<PathBuf> {
+    #[allow(unused_mut)]
+    let mut dirs = vec![PathBuf::from("/usr/share")];
+    #[cfg(vox_nix)]
+    for dir in xdg.unwrap_or_default().split(':').filter(|d| !d.is_empty()).map(PathBuf::from) {
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[cfg(vox_nix)]
+    fn nix_looks_for_icons_in_the_xdg_data_folders() {
+        // NixOS has no /usr/share: icon themes and pixmaps are in the profiles XDG_DATA_DIRS lists.
+        let dirs = super::data_dirs(Some("/run/current-system/sw/share:/etc/profiles/per-user/a/share"));
+        assert_eq!(
+            dirs,
+            vec![
+                std::path::PathBuf::from("/usr/share"),
+                "/run/current-system/sw/share".into(),
+                "/etc/profiles/per-user/a/share".into(),
+            ]
+        );
+        assert_eq!(super::data_dirs(None), vec![std::path::PathBuf::from("/usr/share")]);
+    }
 }
