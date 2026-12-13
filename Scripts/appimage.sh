@@ -7,7 +7,8 @@
 #   on GitHub:         .github/workflows/appimage.yml runs it in an ubuntu:24.04 container
 #
 # Inside: Qt (the official 6.12 build), SoundTouch and the other libraries come along in the file.
-# PipeWire does not: it has to be the system's own, so it can talk to the system's sound server.
+# PipeWire does not: it has to be the system's own, so it can talk to the system's sound server (a spare
+# copy is used only where the system has none, see AppRun below).
 # KWindowSystem is left out (Ubuntu 24.04 has no KF6), so the Glass themes have no KWin blur here.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -99,6 +100,23 @@ done
 for lib in libgpg-error.so.0 libcom_err.so.2; do
     cp -L "/usr/lib/x86_64-linux-gnu/$lib" "$APPDIR/usr/lib/"
 done
+
+# A spare libpipewire, used only on a system that has none (like the AppImage catalog's test machine), so
+# Vox can still start and say that PipeWire is missing instead of failing to load. Everywhere else the
+# system's own copy is used, as it has to match the system's sound server.
+mkdir -p "$APPDIR/usr/lib/pipewire-fallback"
+cp -L /usr/lib/x86_64-linux-gnu/libpipewire-0.3.so.0 "$APPDIR/usr/lib/pipewire-fallback/"
+rm -f "$APPDIR/AppRun"
+cat > "$APPDIR/AppRun" <<EOF
+#!/bin/sh
+HERE=\$(dirname "\$(readlink -f "\$0")")
+# Ask the system's loader (what ldd does) whether it can find libpipewire.
+if LD_TRACE_LOADED_OBJECTS=1 "\$HERE/usr/bin/$APP" 2>/dev/null | grep -q 'libpipewire-0.3.so.0 => not found'; then
+    export LD_LIBRARY_PATH="\$HERE/usr/lib/pipewire-fallback\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
+fi
+exec "\$HERE/usr/bin/$APP" "\$@"
+EOF
+chmod 755 "$APPDIR/AppRun"
 
 echo "== Pack"
 ln -sf "usr/share/icons/hicolor/256x256/apps/$APP.png" "$APPDIR/.DirIcon"
