@@ -195,11 +195,15 @@ pub struct Ui {
     pub compact: bool,
     /// The inspector panel is open.
     pub inspector: bool,
+    /// The mixer page shows Orbit (sources and outputs joined by beams) in place of the strips.
+    pub orbit: bool,
+    /// Groups folded into one node in Orbit: "hw", "virt", "a", "b".
+    pub folded: Vec<String>,
 }
 
 impl Default for Ui {
     fn default() -> Self {
-        Self { show_inputs: true, show_virtual: true, show_outputs: true, compact: false, inspector: true }
+        Self { show_inputs: true, show_virtual: true, show_outputs: true, compact: false, inspector: true, orbit: false, folded: Vec::new() }
     }
 }
 
@@ -629,6 +633,16 @@ mod tests {
         assert_eq!((s.buses[0].eq.len(), s.buses[0].eq_on), (peq::CELLS, false));
         assert_eq!(s.scenes[0].buses[0].eq.len(), peq::CELLS);
         assert!(s.eq_presets.is_empty());
+    }
+
+    #[test]
+    fn orbit_is_off_for_older_saves_and_is_kept() {
+        let s = Settings::from_json(r#"{"strips":[],"buses":[],"ui":{"compact":true}}"#).expect("loads");
+        assert!(!s.ui.orbit && s.ui.folded.is_empty() && s.ui.compact);
+        let s = Settings::from_json(r#"{"strips":[],"buses":[],"ui":{"orbit":true,"folded":["virt","b"]}}"#).expect("loads");
+        let back = Settings::from_json(&s.to_json()).expect("round trip");
+        assert!(back.ui.orbit);
+        assert_eq!(back.ui.folded, ["virt", "b"]);
     }
 
     #[test]

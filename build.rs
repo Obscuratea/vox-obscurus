@@ -15,6 +15,8 @@ fn main() {
         "qml/ChannelStrip.qml",
         "qml/ChannelRow.qml",
         "qml/MixerView.qml",
+        "qml/OrbitView.qml",
+        "qml/OrbitNode.qml",
         "qml/RoutingView.qml",
         "qml/EqView.qml",
         "qml/Inspector.qml",

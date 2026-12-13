@@ -233,6 +233,9 @@ ApplicationWindow {
     readonly property bool showVirtual: ui.show_virtual !== false
     readonly property bool showOutputs: ui.show_outputs !== false
     readonly property bool compact: !!ui.compact
+    // The mixer page as Orbit (OrbitView.qml) in place of the strips; narrow windows keep the rows.
+    // `--orbit` is a dev aid for screenshots.
+    readonly property bool orbit: (!!ui.orbit || Qt.application.arguments.indexOf("--orbit") >= 0) && !mini
     // Settings-page preferences (settings.rs Prefs).
     readonly property var prefs: cfg.prefs || ({})
     function setPref(mutate) { change(c => { c.prefs = c.prefs || {}; mutate(c.prefs); }); }
@@ -1032,8 +1035,50 @@ ApplicationWindow {
                             ToolTip.text: (show.on ? "Hide " : "Show ") + show.modelData.label.toLowerCase() + (show.modelData.key === "show_virtual" ? " inputs" : "")
                         }
                     }
-                    IconButton {
+                    // Classic strips or Orbit, for the mixer page.
+                    Rectangle {
                         visible: !win.mini
+                        Layout.preferredHeight: 34
+                        Layout.preferredWidth: lookRow.implicitWidth + 6
+                        radius: win.soft ? 11 : 0
+                        color: win.surface
+                        border.color: win.line
+                        Row {
+                            id: lookRow
+                            anchors.centerIn: parent
+                            spacing: 2
+                            Repeater {
+                                model: [{ orbit: false, label: "Classic" }, { orbit: true, label: "Orbit" }]
+                                Rectangle {
+                                    id: look
+                                    required property var modelData
+                                    readonly property bool on: win.orbit === modelData.orbit
+                                    width: lookText.implicitWidth + 22
+                                    height: 28
+                                    radius: win.soft ? 9 : 0
+                                    color: on ? win.card2 : lookMouse.containsMouse ? win.hover : "transparent"
+                                    border.color: on ? win.line2 : "transparent"
+                                    Text {
+                                        id: lookText
+                                        anchors.centerIn: parent
+                                        text: win.t(look.modelData.label)
+                                        color: look.on || lookMouse.containsMouse ? win.ink : win.dim
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+                                    MouseArea {
+                                        id: lookMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: { win.view = "mixer"; win.rackTarget = null; if (!look.on) win.setUi(u => u.orbit = look.modelData.orbit); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    IconButton {
+                        visible: !win.mini && !win.orbit
                         app: win
                         icon: "rows"
                         checked: win.compact
@@ -1128,7 +1173,12 @@ ApplicationWindow {
                     anchors.right: parent.right
                     anchors.rightMargin: stage.docked ? inspector.width : 0
 
-                    MixerView { anchors.fill: parent; visible: win.view === "mixer" && win.rackTarget === null; app: win }
+                    MixerView { anchors.fill: parent; visible: win.view === "mixer" && win.rackTarget === null && !win.orbit; app: win }
+                    Loader {
+                        anchors.fill: parent
+                        active: win.view === "mixer" && win.rackTarget === null && win.orbit
+                        sourceComponent: OrbitView { app: win }
+                    }
                     // The plugin rack takes the mixer page's place while it is open.
                     Loader {
                         anchors.fill: parent
