@@ -1,6 +1,6 @@
 # Vox and Vox Pro for Nix, built from this repository's source.
-#   nix run github:Obscuratea/vox-obscurus            Vox
-#   nix run github:Obscuratea/vox-obscurus#vox-pro    Vox Pro
+#   nix run github:Obscuratea/vox-obscurus/stable            Vox (stable = the newest release)
+#   nix run github:Obscuratea/vox-obscurus/stable#vox-pro    Vox Pro
 # The version comes from Cargo.toml and the crates from Cargo.lock, so a release needs no change here.
 # VOX_NIX=1 gives the Nix build its own updater message, autostart entry and plugin folders.
 {

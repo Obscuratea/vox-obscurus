@@ -83,16 +83,16 @@ still see-through); the Arch package has it.
 
     sudo pacman -U vox-obscurus-*-x86_64.pkg.tar.zst
 
-**NixOS: the flake.** Built from source on your computer. Try it with:
+**NixOS: the flake.** Built from source on your computer, from the newest release (the `stable` branch). Try it with:
 
-    nix run github:Obscuratea/vox-obscurus
+    nix run github:Obscuratea/vox-obscurus/stable
 
 To install it, add the flake to your system flake's inputs and the package to your packages:
 
-    inputs.vox.url = "github:Obscuratea/vox-obscurus";
+    inputs.vox.url = "github:Obscuratea/vox-obscurus/stable";
     environment.systemPackages = [ vox.packages.x86_64-linux.vox ];
 
-Update it with `nix flake update vox` and a rebuild.
+Update it with `nix flake update vox` and a rebuild. Starting at login needs it installed this way, not just run with `nix run`.
 
 Tested AppImage systems are listed in [TESTING.md](TESTING.md#other-distributions).
 
