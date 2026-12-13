@@ -28,8 +28,8 @@ Canvas {
     onSelectedChanged: requestPaint()
     onWidthChanged: requestPaint()
     onHeightChanged: requestPaint()
-    readonly property color stroke: app.accent
-    readonly property color strokeEnd: app.accentEnd
+    property color stroke: app.accent
+    property color strokeEnd: app.accentEnd
     readonly property color ink: app.ink
     onStrokeChanged: requestPaint()
     onStrokeEndChanged: requestPaint()

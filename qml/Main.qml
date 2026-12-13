@@ -47,7 +47,7 @@ ApplicationWindow {
     readonly property bool diamond: style === "diamond"
     // Follow system: the scheme's window colour with its tint removed, so a purple scheme doesn't paint Vox purple.
     readonly property color neutralWindow: Qt.hsla(0, 0, pal.window.hslLightness, 1)
-    readonly property color baseWindow: ownColors ? theme.window : neutralWindow
+    readonly property color baseWindow: ownColors ? (orbit && theme.orbitWindow ? theme.orbitWindow : theme.window) : neutralWindow
     readonly property color baseText: ownColors ? theme.text : pal.windowText
     readonly property color baseHighlight: ownColors ? theme.highlight : pal.highlight
     readonly property color baseHighlightedText: ownColors ? theme.highlightedText : pal.highlightedText
@@ -242,6 +242,8 @@ ApplicationWindow {
     property bool cardFull: false
     // Lens (Lens.qml): the picked channel opened up over the Orbit page. `--lens` is a dev aid for screenshots.
     property bool lens: Qt.application.arguments.indexOf("--lens") >= 0
+    // The effect Lens shows the controls of (Lens.qml stages); the card's chips open Lens on theirs.
+    property string lensStage: Qt.application.arguments.indexOf("--stage") >= 0 ? Qt.application.arguments[Qt.application.arguments.indexOf("--stage") + 1] : "eq"
     // Settings-page preferences (settings.rs Prefs).
     readonly property var prefs: cfg.prefs || ({})
     function setPref(mutate) { change(c => { c.prefs = c.prefs || {}; mutate(c.prefs); }); }
@@ -1240,13 +1242,13 @@ ApplicationWindow {
                     Rectangle { visible: !win.mini; anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 1; color: win.line }
                     Rectangle { visible: win.mini; anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top; height: 1; color: win.line }
                 }
+                // Docked, the card floats in the inspector's place with a margin around it.
                 OrbitCard {
                     visible: win.inspShown && win.orbit && !win.cardFull
                     docked: win.dockable
                     app: win
-                    x: inspector.x; y: inspector.y
-                    width: inspector.width; height: inspector.height
-                    Rectangle { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: 1; color: win.line }
+                    x: inspector.x; y: inspector.y + (docked ? 12 : 0)
+                    width: inspector.width - (docked ? 12 : 0); height: inspector.height - (docked ? 24 : 0)
                 }
 
                 // What just happened ("Scene: Stream", "System output is now…"), for a few seconds.

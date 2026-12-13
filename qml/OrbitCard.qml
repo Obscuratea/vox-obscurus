@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls.Basic
 
 // Orbit's side card for the picked channel: its level, its effects as on/off chips, and where it goes
-// (sources) or what reaches it (outputs). "All settings" swaps in the full inspector for the details.
+// (sources) or what reaches it (outputs). "Open lens" opens it up; "All settings" swaps in the full inspector.
 Rectangle {
     id: card
     required property var app
@@ -14,6 +14,7 @@ Rectangle {
     readonly property var ch: (isBus ? app.cfg.buses[slot] : app.cfg.strips[slot]) || app.blank
     readonly property string group: app.groupOf(kind, slot)
     readonly property color tint: group === "a" ? app.accent : group === "b" ? app.accentEnd : app.dark ? app.ember : Qt.darker(app.ember, 1.7)
+    readonly property color tintEnd: group === "a" ? app.accentEnd : app.accent
     readonly property string kindName: ({ hw: "HARDWARE IN", virt: "VIRTUAL IN", a: "LISTEN OUT", b: "SEND OUT" })[group] || ""
     readonly property real level: {
         const m = isBus ? app.meters.buses : app.meters.strips;
@@ -26,15 +27,20 @@ Rectangle {
     function set(mutate) { app.change(c => mutate(card.isBus ? c.buses[card.slot] : c.strips[card.slot])); }
     function db(v) { return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1); }
 
-    // The effects this kind of channel has, as { label, key } (key: the on/off field in its settings).
+    // The effects this kind of channel has, in the order the sound goes through them, as { label, stage, key }.
+    // key: the on/off field in its settings; Bass, Bright and Pitch have none (they are on when not at zero) and open Lens instead.
     readonly property var effects: {
-        const e = group === "hw" ? [{ label: "Gate", key: "gate_on" }, { label: "Duck", key: "duck_on" }, { label: "EQ", key: "eq_on" }, { label: "Comp", key: "comp_on" }]
-                : group === "virt" ? [{ label: "EQ", key: "eq_on" }, { label: "Comp", key: "comp_on" }]
-                : group === "a" ? [{ label: "EQ", key: "eq_on" }, { label: "Limiter", key: "limiter_on" }, { label: "Mono", key: "mono" }, { label: "Dim", key: "dim" }]
-                : [{ label: "EQ", key: "eq_on" }, { label: "Limiter", key: "limiter_on" }];
-        if (app.pro && (ch.plugins || []).length > 0) e.push({ label: "Plugins", key: "fx_on" });
-        return e;
+        const gate = { label: "Gate", stage: "gate", key: "gate_on" }, eq = { label: "EQ", stage: "eq", key: "eq_on" },
+              comp = { label: "Comp", stage: "comp", key: "comp_on" }, fx = { label: "Plugins", stage: "plugins", key: "fx_on" },
+              lim = { label: "Limiter", stage: "limiter", key: "limiter_on" };
+        const e = group === "hw" ? [gate, { label: "Bass", stage: "bass", value: "bass_db" }, { label: "Bright", stage: "bright", value: "brightness_db" }, eq, comp, fx,
+                                    { label: "Pitch", stage: "pitch", value: "pitch_semitones" }, { label: "Duck", stage: "duck", key: "duck_on" }]
+                : group === "virt" ? [eq, comp, fx]
+                : group === "a" ? [eq, fx, lim, { label: "Mono", stage: "mono", key: "mono" }, { label: "Dim", stage: "dim", key: "dim" }]
+                : [eq, fx, lim];
+        return e.filter(x => x !== fx || (app.pro && (ch.plugins || []).length > 0));
     }
+    function openLens(stage) { app.lensStage = stage; app.lens = true; }
     // Sources: the outputs it can go to. Outputs: the sources that can reach it.
     readonly property var links: isBus ? app.hwIdx.concat(app.virtIdx).map(i => ({ kind: "strip", index: i, on: !!((app.cfg.strips[i] || app.blank).routes || [])[slot] }))
                                        : app.aIdx.concat(app.bIdx).map(b => ({ kind: "bus", index: b, on: !!(ch.routes || [])[b] }))
@@ -43,7 +49,9 @@ Rectangle {
         else set(s => s.routes[link.index] = !s.routes[link.index]);
     }
 
-    color: docked ? "transparent" : app.glassy || app.bgOn ? Qt.alpha(app.bg, 0.94) : Qt.tint(app.bg, Qt.alpha(app.ink, 0.035))
+    color: app.glassy || app.bgOn ? Qt.alpha(app.bg, 0.94) : app.dark ? Qt.tint(app.bg, Qt.alpha(app.ink, 0.025)) : app.panel || Qt.tint(app.bg, Qt.alpha("#ffffff", 0.85))
+    radius: docked && app.soft ? 22 : 0
+    border.color: docked ? Qt.alpha(app.ink, 0.07) : "transparent"
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
 
     // A small button that is on or off.
@@ -54,8 +62,9 @@ Rectangle {
         property color onColor: card.tint
         signal clicked()
         implicitWidth: swText.implicitWidth + 26
+        property int textSize: 12
         implicitHeight: 34
-        radius: card.app.soft ? height / 2 : 0
+        radius: card.app.soft ? (height > 36 ? 12 : height / 2) : 0
         color: on ? Qt.alpha(onColor, 0.14) : swMouse.containsMouse ? card.app.hover : "transparent"
         border.color: on ? Qt.alpha(onColor, 0.6) : swMouse.containsMouse ? card.app.line2 : card.app.line
         Text {
@@ -63,7 +72,7 @@ Rectangle {
             anchors.centerIn: parent
             text: sw.text
             color: sw.on ? sw.onColor : card.app.ink
-            font.pixelSize: 12
+            font.pixelSize: sw.textSize
             font.weight: Font.Medium
         }
         MouseArea { id: swMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: sw.clicked() }
@@ -78,7 +87,7 @@ Rectangle {
     Flickable {
         id: scroller
         anchors.fill: parent
-        anchors.margins: 18
+        anchors.margins: 22
         contentWidth: width
         contentHeight: body.implicitHeight
         clip: true
@@ -105,40 +114,74 @@ Rectangle {
                         Layout.fillWidth: true; text: what; color: card.app.dim; font.pixelSize: 12; elide: Text.ElideRight
                     }
                 }
-                IconButton { Layout.alignment: Qt.AlignTop; app: card.app; icon: "x"; quiet: true; tip: "Close"; onClicked: card.app.closeInspector() }
+                Rectangle {
+                    id: lensButton
+                    readonly property string text: "Open lens"
+                    signal clicked()
+                    onClicked: card.openLens(card.app.lensStage)
+                    Layout.alignment: Qt.AlignTop
+                    implicitWidth: lensText.implicitWidth + 24
+                    implicitHeight: 36
+                    radius: card.app.soft ? 10 : 0
+                    color: lensMouse.containsMouse ? card.app.hover : "transparent"
+                    border.color: Qt.alpha(card.app.ink, 0.12)
+                    Text { id: lensText; anchors.centerIn: parent; text: lensButton.text; color: card.app.ink; font.pixelSize: 12 }
+                    MouseArea { id: lensMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: lensButton.clicked() }
+                }
             }
 
             // ---- Level ----
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 10
-                Row {
-                    spacing: 6
-                    Text { text: card.ch.mute ? "Muted" : card.db(card.ch.gain_db || 0); color: card.ch.mute ? card.app.danger : card.app.ink; font.family: card.app.mono; font.pixelSize: 44; font.weight: Font.Medium }
-                    Text { visible: !card.ch.mute; anchors.baseline: parent.children[0].baseline; text: "dB"; color: card.app.dim; font.pixelSize: 14 }
+                // The number itself: drag up or down, scroll, double-click for 0 dB.
+                Item {
+                    implicitWidth: level.implicitWidth
+                    implicitHeight: level.implicitHeight
+                    Row {
+                        id: level
+                        spacing: 6
+                        Text { text: card.ch.mute ? "Muted" : card.db(card.ch.gain_db || 0); color: card.ch.mute ? card.app.danger : card.app.ink; font.family: card.app.mono; font.pixelSize: 52; font.weight: Font.Medium; font.letterSpacing: -2 }
+                        Text { visible: !card.ch.mute; anchors.baseline: parent.children[0].baseline; text: "dB"; color: card.app.dim; font.pixelSize: 14 }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.SizeVerCursor
+                        property real startY: 0
+                        property real startGain: 0
+                        function clamped(v) { return Math.round(Math.max(-60, Math.min(12, v)) * 2) / 2; }
+                        onPressed: mouse => { startY = mouse.y; startGain = card.ch.gain_db || 0; }
+                        onPositionChanged: mouse => { if (pressed) card.set(s => s.gain_db = clamped(startGain - (mouse.y - startY) * 0.25)); }
+                        onDoubleClicked: card.set(s => s.gain_db = 0)
+                        onWheel: wheel => card.set(s => s.gain_db = clamped((s.gain_db || 0) + (wheel.angleDelta.y > 0 ? 1 : -1)))
+                    }
                 }
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 6
                     radius: 3
-                    color: card.app.well
-                    Rectangle { width: parent.width * card.level; height: parent.height; radius: 3; color: card.tint; opacity: card.ch.mute ? 0.3 : 1 }
-                }
-                Fader {
-                    Layout.fillWidth: true
-                    app: card.app
-                    vertical: false
-                    value: card.ch.gain_db || 0
-                    onMoved: v => card.set(s => s.gain_db = v)
+                    color: Qt.alpha(card.app.ink, 0.06)
+                    Rectangle {
+                        width: parent.width * card.level; height: parent.height; radius: 3; opacity: card.ch.mute ? 0.3 : 1
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: card.tint }
+                            GradientStop { position: 1; color: card.tintEnd }
+                        }
+                    }
                 }
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.topMargin: 4
                     spacing: 8
-                    Switch { Layout.fillWidth: true; text: "Mute"; on: !!card.ch.mute; onColor: card.app.danger; onClicked: card.set(s => s.mute = !s.mute) }
-                    Switch { visible: !card.isBus; Layout.fillWidth: true; text: "Solo"; on: !!card.ch.solo; onColor: card.app.warning; onClicked: card.set(s => s.solo = !s.solo) }
+                    Switch { text: "−"; textSize: 18; implicitWidth: 44; implicitHeight: 44; onClicked: card.set(s => s.gain_db = Math.max(-60, Math.ceil(s.gain_db || 0) - 1)) }
+                    Switch { text: "+"; textSize: 18; implicitWidth: 44; implicitHeight: 44; onClicked: card.set(s => s.gain_db = Math.min(12, Math.floor(s.gain_db || 0) + 1)) }
+                    Switch { Layout.fillWidth: true; implicitHeight: 44; text: "Mute"; on: !!card.ch.mute; onColor: card.app.danger; onClicked: card.set(s => s.mute = !s.mute) }
+                    Switch { visible: !card.isBus; Layout.fillWidth: true; implicitHeight: 44; text: "Solo"; on: !!card.ch.solo; onColor: card.app.warning; onClicked: card.set(s => s.solo = !s.solo) }
                     Switch {
                         visible: card.isBus
                         Layout.fillWidth: true
+                        implicitHeight: 44
                         text: card.recording ? "Recording " + card.app.elapsed(card.app.clock - (card.app.recordingSince[card.ch.label] || card.app.clock)) : "Record"
                         on: card.recording
                         onColor: card.app.danger
@@ -151,7 +194,7 @@ Rectangle {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 10
-                Heading { text: "EFFECTS" }
+                Heading { text: "CHAIN" }
                 Flow {
                     Layout.fillWidth: true
                     spacing: 6
@@ -159,9 +202,14 @@ Rectangle {
                         model: card.effects
                         Switch {
                             required property var modelData
+                            implicitHeight: 32
                             text: modelData.label
-                            on: !!card.ch[modelData.key]
-                            onClicked: card.set(s => s[modelData.key] = !s[modelData.key])
+                            on: modelData.key ? !!card.ch[modelData.key] && (modelData.key !== "fx_on" || (card.ch.plugins || []).length > 0)
+                                              : (card.ch[modelData.value] || 0) !== 0
+                            onClicked: {
+                                if (modelData.key) { const k = modelData.key; card.set(s => s[k] = !s[k]); }
+                                else card.openLens(modelData.stage);
+                            }
                         }
                     }
                 }
@@ -221,13 +269,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
                 spacing: 8
-                TextButton { Layout.fillWidth: true; app: card.app; text: "Lens"; onClicked: card.app.lens = true }
                 TextButton { Layout.fillWidth: true; app: card.app; text: "All settings"; onClicked: card.app.cardFull = true }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                TextButton { Layout.fillWidth: true; app: card.app; text: "Edit EQ"; onClicked: card.app.openEq(card.kind, card.slot) }
                 TextButton { visible: card.app.pro; Layout.fillWidth: true; app: card.app; text: "Plugins"; onClicked: card.app.openRack(card.kind, card.slot) }
             }
         }

@@ -25,6 +25,9 @@ Item {
         property real clock: 0
         property bool pro: false
         property bool cardFull: false
+        property bool lens: false
+        property string lensStage: "eq"
+        property color panel: "#1a1a22"
         property bool closed: false
         property var eqAt: null
         property var recorded: null
@@ -55,7 +58,7 @@ Item {
 
     TestCase {
         name: "OrbitCard"; when: windowShown
-        function init() { fakeApp.cfg = fakeApp.fresh(); fakeApp.sel = { kind: "strip", index: 0 }; fakeApp.cardFull = false; fakeApp.pro = false; wait(20); }
+        function init() { fakeApp.cfg = fakeApp.fresh(); fakeApp.sel = { kind: "strip", index: 0 }; fakeApp.cardFull = false; fakeApp.pro = false; fakeApp.lens = false; fakeApp.lensStage = "eq"; wait(20); }
         function find(item, pred) {
             if (pred(item)) return item;
             for (let k = 0; k < item.children.length; k++) { const r = find(item.children[k], pred); if (r) return r; }
@@ -71,8 +74,9 @@ Item {
         function toggles() { return all(card, c => c.hasOwnProperty("checked") && c.hasOwnProperty("toggled") && c.visible); }
 
         function test_effects_follow_the_kind_of_channel() {
-            verify(button("Gate") && button("Duck") && button("EQ") && button("Comp"));
+            verify(button("Gate") && button("Bass") && button("Bright") && button("EQ") && button("Comp") && button("Pitch") && button("Duck"));
             verify(button("Gate").on);
+            verify(!button("Bass").on, "Bass at 0 dB is off");
             fakeApp.sel = { kind: "strip", index: 1 };
             wait(20);
             verify(!button("Gate"), "a virtual input has no gate");
@@ -92,6 +96,11 @@ Item {
             verify(fakeApp.cfg.strips[0].comp_on);
             mouseClick(button("Mute"));
             verify(fakeApp.cfg.strips[0].mute);
+            mouseClick(button("+"));
+            compare(fakeApp.cfg.strips[0].gain_db, -1, "+ goes up to the next whole dB");
+            mouseClick(button("−"));
+            mouseClick(button("−"));
+            compare(fakeApp.cfg.strips[0].gain_db, -3);
             mouseClick(button("Solo"));
             verify(fakeApp.cfg.strips[0].solo);
         }
@@ -110,8 +119,13 @@ Item {
         function test_buttons_open_the_rest() {
             mouseClick(button("All settings"));
             verify(fakeApp.cardFull);
-            mouseClick(button("Edit EQ"));
-            compare(fakeApp.eqAt, "strip:0");
+            mouseClick(button("Open lens"));
+            verify(fakeApp.lens);
+            compare(fakeApp.lensStage, "eq");
+            fakeApp.lens = false;
+            mouseClick(button("Bass"));
+            verify(fakeApp.lens, "Bass has no switch, so its chip opens Lens on it");
+            compare(fakeApp.lensStage, "bass");
             fakeApp.sel = { kind: "bus", index: 0 };
             wait(20);
             mouseClick(button("Record"));

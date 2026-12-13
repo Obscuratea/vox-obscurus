@@ -4,10 +4,10 @@ import QtQuick
 // and lets the compositor blur the desktop behind it.
 QtObject {
     readonly property var list: [
-        // Night: the Vox logo look, night violet with magenta-to-violet fills.
+        // Night: the Vox logo look, night violet with magenta-to-violet fills. Orbit wears it near black (orbitWindow).
         { id: "night", name: "Night", note: "Dark", style: "soft",
           window: "#120c24", text: "#f3efff", highlight: "#2c2152", highlightedText: "#ffffff",
-          accent: "#ff4fd8", accentEnd: "#8b5cff" },
+          accent: "#ff4fd8", accentEnd: "#8b5cff", orbitWindow: "#08070d" },
         // Glass: a dark, see-through window over the blurred desktop, faint white cards, blue-to-violet fills.
         { id: "glass", name: "Glass", note: "Dark · see-through", style: "soft",
           gradient: ["#161233", "#1d1440"], windowAlpha: 0.74, cardFill: "#ffffff", cardAlpha: 0.07, cardEdge: "#ffffff", edgeAlpha: 0.13,

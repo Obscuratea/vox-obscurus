@@ -29,6 +29,8 @@ Item {
         property real clock: 0
         property bool pro: false
         property bool lens: true
+        property string lensStage: "eq"
+        property color panel: "#1a1a22"
         property var rack: null
         property Item blurSource: blur
         property bool anim: false; property bool dark: true; property bool soft: true; property bool diamond: false
@@ -58,35 +60,45 @@ Item {
 
     TestCase {
         name: "Lens"; when: windowShown
-        function init() { fakeApp.cfg = fakeApp.fresh(); fakeApp.sel = { kind: "strip", index: 0 }; fakeApp.pro = false; fakeApp.lens = true; wait(30); }
+        function init() { fakeApp.cfg = fakeApp.fresh(); fakeApp.sel = { kind: "strip", index: 0 }; fakeApp.pro = false; fakeApp.lens = true; fakeApp.lensStage = "eq"; wait(30); }
         function all(item, pred, out) {
             out = out || [];
             if (pred(item)) out.push(item);
             for (let k = 0; k < item.children.length; k++) all(item.children[k], pred, out);
             return out;
         }
-        function tiles() { return all(lens, c => c.hasOwnProperty("switchable") && c.hasOwnProperty("title") && c.visible).map(t => t.title); }
-        function tile(title) { return all(lens, c => c.hasOwnProperty("switchable") && c.title === title && c.visible)[0]; }
+        function tiles() { return all(lens, c => c.hasOwnProperty("current") && typeof c.modelData === "string" && c.visible).map(t => t.modelData); }
+        function tile(id) { return all(lens, c => c.hasOwnProperty("current") && c.modelData === id && c.visible)[0]; }
         function dial() { return all(lens, c => c.hasOwnProperty("fraction") && c.visible)[0]; }
+        function stageSwitch() { return all(lens, c => c.hasOwnProperty("checked") && c.hasOwnProperty("toggled") && c.visible)[0]; }
 
         function test_tiles_follow_the_signal_order() {
-            compare(tiles(), ["Gate", "Tone", "EQ", "Compressor", "Pitch", "Auto-duck"]);
+            compare(tiles(), ["gate", "bass", "bright", "eq", "comp", "pitch", "duck"]);
             fakeApp.pro = true; wait(30);
-            compare(tiles(), ["Gate", "Tone", "EQ", "Compressor", "Plugins", "Pitch", "Auto-duck"]);
+            compare(tiles(), ["gate", "bass", "bright", "eq", "comp", "plugins", "pitch", "duck"]);
             fakeApp.sel = { kind: "strip", index: 1 }; wait(30);
-            compare(tiles(), ["EQ", "Compressor", "Plugins"]);
+            compare(tiles(), ["eq", "comp", "plugins"]);
             fakeApp.sel = { kind: "bus", index: 0 }; wait(30);
-            compare(tiles(), ["EQ", "Plugins", "Limiter", "Mono", "Dim"]);
+            compare(tiles(), ["eq", "plugins", "limiter", "mono", "dim"]);
             fakeApp.sel = { kind: "bus", index: 1 }; wait(30);
-            compare(tiles(), ["EQ", "Plugins", "Limiter"]);
+            compare(tiles(), ["eq", "plugins", "limiter"]);
         }
-        function test_a_tile_switch_turns_its_effect_on_and_off() {
-            const gate = tile("Gate");
-            const sw = all(gate, c => c.hasOwnProperty("checked") && c.hasOwnProperty("toggled"))[0];
-            mouseClick(sw);
+        function test_a_tile_opens_its_controls_and_their_switch_turns_it_on_and_off() {
+            verify(tile("eq").current, "the EQ shows first");
+            verify(tile("gate").on);
+            mouseClick(tile("gate"));
+            compare(fakeApp.lensStage, "gate");
+            verify(tile("gate").current && !tile("eq").current);
+            mouseClick(stageSwitch());
             verify(!fakeApp.cfg.strips[0].gate_on);
-            mouseClick(all(tile("Compressor"), c => c.hasOwnProperty("checked") && c.hasOwnProperty("toggled"))[0]);
+            verify(!tile("gate").on);
+            mouseClick(tile("comp"));
+            mouseClick(stageSwitch());
             verify(fakeApp.cfg.strips[0].comp_on);
+            mouseClick(tile("bass"));
+            verify(!stageSwitch(), "Bass has no switch, only its slider");
+            fakeApp.sel = { kind: "strip", index: 1 }; wait(30);
+            verify(tile("eq").current, "a stage the channel lacks falls back to the EQ");
         }
         function test_the_dial_sets_the_level() {
             const d = dial();
@@ -102,15 +114,16 @@ Item {
             verify(fakeApp.cfg.strips[0].mute);
         }
         function test_sends_back_and_plugins() {
-            const sw = all(lens, c => c.hasOwnProperty("checked") && c.hasOwnProperty("toggled") && c.visible && !all(tile("Gate"), x => x === c).length);
-            // The first switches down the left are the sends: A1 off, B1 on.
-            mouseClick(sw[0]);
+            const sends = all(lens, c => c.hasOwnProperty("hue") && c.visible);
+            compare(sends.map(t => t.on), [false, true], "A1 off, B1 on");
+            mouseClick(sends[0]);
             compare(fakeApp.cfg.strips[0].routes, [true, true]);
             const back = all(lens, c => c.hasOwnProperty("icon") && c.icon === "back")[0];
             mouseClick(back);
             verify(!fakeApp.lens);
             fakeApp.pro = true; fakeApp.lens = true; wait(30);
-            const add = all(tile("Plugins"), c => c.hasOwnProperty("clicked") && c.text === "Add plugins")[0];
+            mouseClick(tile("plugins"));
+            const add = all(lens, c => c.hasOwnProperty("clicked") && c.text === "Add plugins" && c.visible)[0];
             mouseClick(add);
             compare(fakeApp.rack, "strip:0");
             verify(!fakeApp.lens, "the rack takes over from Lens");

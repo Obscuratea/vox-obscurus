@@ -13,6 +13,10 @@ Rectangle {
     signal done()
     /// Sits inside the EQ page instead of covering the window: no backdrop, no Done button, cells wrap to the width.
     property bool embedded: false
+    /// Lens: the curve on a bare panel, the cells as small cards, and only the picked cell's controls, in one row.
+    property bool compact: false
+    property color stroke: app.accent
+    property color strokeEnd: app.accentEnd
     /// The height it needs before the curve gets too small to use.
     readonly property real wantedHeight: layout.implicitHeight + (embedded ? 0 : 48)
 
@@ -155,6 +159,7 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 10
             Text {
+                visible: !editor.compact
                 text: editor.target ? editor.target.label : ""
                 color: editor.app.accent
                 font.family: editor.app.mono
@@ -162,6 +167,16 @@ Rectangle {
                 font.weight: Font.Bold
             }
             Text {
+                visible: editor.compact
+                Layout.fillWidth: true
+                text: "PARAMETRIC EQ"
+                color: editor.app.faint
+                font.pixelSize: 11
+                font.weight: Font.Medium
+                font.letterSpacing: 1.2
+            }
+            Text {
+                visible: !editor.compact
                 Layout.fillWidth: true
                 text: editor.width >= 700 ? editor.app.t("Parametric EQ") : ""
                 color: editor.app.dim
@@ -351,8 +366,8 @@ Rectangle {
             Layout.fillHeight: true
             Layout.minimumHeight: 170
             radius: editor.app.rCard
-            color: editor.app.diamond ? "transparent" : editor.app.panelFill
-            border.color: editor.app.diamond ? editor.app.frameDim : editor.app.edge
+            color: editor.app.diamond || editor.compact ? "transparent" : editor.app.panelFill
+            border.color: editor.compact ? "transparent" : editor.app.diamond ? editor.app.frameDim : editor.app.edge
             clip: true
 
             PeqCurve {
@@ -365,6 +380,8 @@ Rectangle {
                 gain: editor.gain
                 grid: true
                 selected: editor.selected
+                stroke: editor.stroke
+                strokeEnd: editor.strokeEnd
             }
 
             MouseArea {
@@ -424,14 +441,14 @@ Rectangle {
                     height: width
                     radius: editor.app.soft ? width / 2 : editor.app.diamond ? 0 : 4
                     opacity: cell.on && editor.on ? 1 : 0.4
-                    color: current ? editor.app.accent : editor.app.bg
+                    color: editor.compact ? (current ? editor.strokeEnd : editor.stroke) : current ? editor.app.accent : editor.app.bg
                     border.width: 2
-                    border.color: editor.app.accent
+                    border.color: editor.compact ? editor.app.ink : editor.app.accent
                     Behavior on width { enabled: editor.app.anim !== false; NumberAnimation { duration: 90 } }
                     Text {
                         anchors.centerIn: parent
                         text: node.index + 1
-                        color: node.current ? editor.app.accentInk : editor.app.ink
+                        color: editor.compact ? editor.app.bg : node.current ? editor.app.accentInk : editor.app.ink
                         font.family: editor.app.mono
                         font.pixelSize: 11
                         font.weight: Font.Bold
@@ -440,10 +457,50 @@ Rectangle {
             }
         }
 
-        // ---- The six cells ----
+        // ---- Compact: the six cells as small cards; a click picks one ----
+        GridLayout {
+            visible: editor.compact
+            Layout.fillWidth: true
+            columns: editor.width >= 640 ? 6 : 3
+            columnSpacing: 8
+            rowSpacing: 8
+            Repeater {
+                model: editor.compact ? editor.cells.length : 0
+                Rectangle {
+                    id: mini
+                    required property int index
+                    readonly property var cell: editor.cells[index]
+                    readonly property bool current: editor.selected === index
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 100
+                    implicitHeight: 52
+                    radius: editor.app.soft ? 12 : 0
+                    color: current ? Qt.alpha(editor.strokeEnd, 0.08) : miniMouse.containsMouse ? editor.app.hover : "transparent"
+                    border.color: current ? Qt.alpha(editor.strokeEnd, 0.6) : editor.app.line
+                    opacity: cell.on ? 1 : 0.5
+                    Column {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 8
+                        spacing: 3
+                        Text { width: parent.width; text: (mini.index + 1) + " · " + editor.kindName(mini.cell.kind).toLowerCase(); color: editor.stroke; font.family: editor.app.mono; font.pixelSize: 12; elide: Text.ElideRight }
+                        Text {
+                            width: parent.width
+                            text: editor.hzText(mini.cell.hz) + (curve.gained(mini.cell) ? " · " + (mini.cell.db > 0 ? "+" : mini.cell.db < 0 ? "−" : "") + Math.abs(mini.cell.db).toFixed(1) + " dB" : "")
+                            color: editor.app.ink; font.family: editor.app.mono; font.pixelSize: 12; elide: Text.ElideRight
+                        }
+                    }
+                    MouseArea { id: miniMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: editor.selected = mini.index }
+                }
+            }
+        }
+
+        // ---- The six cells (compact: only the picked one, its controls in a row) ----
         GridLayout {
             Layout.fillWidth: true
-            columns: editor.width >= 1000 ? 6 : editor.width >= 520 ? 3 : 2
+            columns: editor.compact ? 1 : editor.width >= 1000 ? 6 : editor.width >= 520 ? 3 : 2
             columnSpacing: 12
             rowSpacing: 12
             Repeater {
@@ -453,24 +510,28 @@ Rectangle {
                     required property int index
                     readonly property var cell: editor.cells[index]
                     readonly property bool current: editor.selected === index
+                    visible: !editor.compact || current
                     Layout.fillWidth: true
                     Layout.preferredWidth: 200
                     Layout.preferredHeight: column.implicitHeight + 24
                     radius: editor.app.rBox
                     color: editor.app.diamond ? "transparent" : editor.app.panelFill
-                    border.color: current ? editor.app.accent : editor.app.diamond ? editor.app.frameDim : editor.app.edge
+                    border.color: editor.compact ? editor.app.line : current ? editor.app.accent : editor.app.diamond ? editor.app.frameDim : editor.app.edge
 
                     TapHandler { onTapped: editor.selected = box.index }
 
-                    ColumnLayout {
+                    GridLayout {
                         id: column
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.margins: 12
-                        spacing: 8
+                        columns: editor.compact && editor.width >= 640 ? 4 : 1
+                        columnSpacing: 16
+                        rowSpacing: 8
                         RowLayout {
-                            Layout.fillWidth: true
+                            Layout.fillWidth: !editor.compact
+                            Layout.preferredWidth: editor.compact ? 200 : -1
                             spacing: 8
                             Text {
                                 text: box.index + 1
