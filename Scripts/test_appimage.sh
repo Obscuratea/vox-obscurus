@@ -8,7 +8,7 @@
 #   Scripts/test_appimage.sh --pro [...]        the Vox Pro AppImage
 #   Scripts/test_appimage.sh no-pipewire        just the check below
 #
-# no-pipewire: Ubuntu 24.04 without PipeWire at all, like the AppImage catalog's test machine. Vox must still
+# no-pipewire: Ubuntu 22.04 without PipeWire at all, like the AppImage catalog's test machine. Vox must still
 # start (on the spare libpipewire in the AppImage) and say it can't reach PipeWire, instead of failing to load.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -72,7 +72,7 @@ pass=0; fail=0
 for d in "${DISTROS[@]}"; do
     echo "== $d"
     if [ "$d" = no-pipewire ]; then
-        podman run --rm --network host -v "$IMAGE:/test/Vox.AppImage:ro,Z" docker.io/library/ubuntu:24.04 bash -c "$NO_PIPEWIRE" 2>&1 \
+        podman run --rm --network host -v "$IMAGE:/test/Vox.AppImage:ro,Z" docker.io/library/ubuntu:22.04 bash -c "$NO_PIPEWIRE" 2>&1 \
             | grep -vE '^(debconf|WARNING: apt)'
         if [ "${PIPESTATUS[0]}" -eq 0 ]; then pass=$((pass + 1)); echo "   PASS"; else fail=$((fail + 1)); echo "   FAIL"; fi
         continue

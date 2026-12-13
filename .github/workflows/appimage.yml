@@ -1,4 +1,4 @@
-# Builds the AppImages of Vox and Vox Pro (Scripts/appimage.sh) in Ubuntu 24.04, so they run on most current distributions.
+# Builds the AppImages of Vox and Vox Pro (Scripts/appimage.sh) in Ubuntu 22.04 (the oldest LTS still supported), so they run on most current distributions.
 # When a release is published it adds the AppImage and its checksum to that release; run by hand
 # (Actions > AppImage > Run workflow) it keeps them as a download on the run's page instead.
 name: AppImage
@@ -20,7 +20,7 @@ jobs:
           - edition: Vox Pro
             pro: "1"
     runs-on: ubuntu-latest
-    container: ubuntu:24.04
+    container: ubuntu:22.04
     permissions:
       contents: write
     steps:
