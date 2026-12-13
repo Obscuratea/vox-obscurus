@@ -3,7 +3,7 @@ import QtTest
 import "../../qml"
 
 Item {
-    id: win; width: 360; height: 900
+    id: win; width: 360; height: 560
     QtObject {
         id: fakeApp
         property var cfg: fresh()
@@ -70,6 +70,14 @@ Item {
             for (let k = 0; k < item.children.length; k++) all(item.children[k], pred, out);
             return out;
         }
+        // Scroll the card so the item is in view, then click it: on a small screen (CI) the lower rows are off it.
+        function click(item) {
+            const f = find(card, c => c.hasOwnProperty("contentY") && c.hasOwnProperty("contentHeight"));
+            const y = item.mapToItem(f.contentItem, 0, 0).y;
+            f.contentY = Math.max(0, Math.min(y - 60, f.contentHeight - f.height));
+            wait(20);
+            mouseClick(item);
+        }
         function button(text) { return find(card, c => c.text === text && c.hasOwnProperty("clicked") && c.visible); }
         function toggles() { return all(card, c => c.hasOwnProperty("checked") && c.hasOwnProperty("toggled") && c.visible); }
 
@@ -90,45 +98,45 @@ Item {
             verify(button("Record").visible && !button("Solo"));
         }
         function test_chips_mute_and_solo_change_the_channel() {
-            mouseClick(button("Gate"));
+            click(button("Gate"));
             verify(!fakeApp.cfg.strips[0].gate_on);
-            mouseClick(button("Comp"));
+            click(button("Comp"));
             verify(fakeApp.cfg.strips[0].comp_on);
-            mouseClick(button("Mute"));
+            click(button("Mute"));
             verify(fakeApp.cfg.strips[0].mute);
-            mouseClick(button("+"));
+            click(button("+"));
             compare(fakeApp.cfg.strips[0].gain_db, -1, "+ goes up to the next whole dB");
-            mouseClick(button("−"));
-            mouseClick(button("−"));
+            click(button("−"));
+            click(button("−"));
             compare(fakeApp.cfg.strips[0].gain_db, -3);
-            mouseClick(button("Solo"));
+            click(button("Solo"));
             verify(fakeApp.cfg.strips[0].solo);
         }
         function test_sends_and_sources_are_the_same_routes() {
             let sw = toggles();
             compare(sw.map(t => t.checked), [false, true], "Mic: A1 off, B1 on");
-            mouseClick(sw[0]);
+            click(sw[0]);
             compare(fakeApp.cfg.strips[0].routes, [true, true]);
             fakeApp.sel = { kind: "bus", index: 1 };
             wait(20);
             sw = toggles();
             compare(sw.map(t => t.checked), [true, false], "B1: Mic on, Apps off");
-            mouseClick(sw[1]);
+            click(sw[1]);
             compare(fakeApp.cfg.strips[1].routes, [true, true]);
         }
         function test_buttons_open_the_rest() {
-            mouseClick(button("All settings"));
+            click(button("All settings"));
             verify(fakeApp.cardFull);
-            mouseClick(button("Open lens"));
+            click(button("Open lens"));
             verify(fakeApp.lens);
             compare(fakeApp.lensStage, "eq");
             fakeApp.lens = false;
-            mouseClick(button("Bass"));
+            click(button("Bass"));
             verify(fakeApp.lens, "Bass has no switch, so its chip opens Lens on it");
             compare(fakeApp.lensStage, "bass");
             fakeApp.sel = { kind: "bus", index: 0 };
             wait(20);
-            mouseClick(button("Record"));
+            click(button("Record"));
             compare(fakeApp.recorded, [0, true]);
         }
     }
