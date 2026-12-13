@@ -106,7 +106,7 @@ Rectangle {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 3
-                    Text { text: card.app.tagOf(card.kind, card.slot) + " · " + card.kindName; color: card.tint; font.family: card.app.mono; font.pixelSize: 11; font.letterSpacing: 0.8 }
+                    Text { Layout.fillWidth: true; elide: Text.ElideRight; text: card.app.tagOf(card.kind, card.slot) + " · " + card.kindName; color: card.tint; font.family: card.app.mono; font.pixelSize: 11; font.letterSpacing: 0.8 }
                     Text { Layout.fillWidth: true; text: card.app.nameOf(card.kind, card.slot); color: card.app.ink; font.family: card.app.display; font.pixelSize: 24; font.weight: Font.DemiBold; elide: Text.ElideRight }
                     Text {
                         readonly property string what: card.app.subOf(card.kind, card.slot)
