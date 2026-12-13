@@ -106,5 +106,5 @@ Bugs and ideas go on the Issues page. Code contributions are not accepted.
 
 ## Licence
 
-Free to use, including commercially. Not open source: no modifying, redistributing, forks or resale.
+Free to use, including commercially. Not open source: no modified versions, forks or resale. Packaging the official releases for other systems is welcome.
 See [LICENSE](LICENSE). Third-party licences: [THIRD_PARTY.txt](THIRD_PARTY.txt).

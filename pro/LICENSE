@@ -3,21 +3,26 @@ Vox Pro License
 Copyright (c) 2026 Obscuratea. All rights reserved.
 
 Vox Pro is free to download and use, but it is not open source. The source code is
-published so you can read it, build it for yourself, and report problems, nothing more.
+published so you can read it, build it for yourself, package it, and report problems, nothing more.
 
 You MAY:
   - Download, build and run Vox Pro, for free, for any purpose, including commercial
     work (streaming, content creation, a business that uses it for audio routing, and so on).
   - Read the source code.
+  - Share unmodified copies of the official releases, and package Vox Pro for other systems
+    (for example the AUR, Flathub, Nix, or a distribution's repositories), as long as the package
+    builds the official source or uses the official release unchanged, keeps the name Vox Pro and
+    this license, and is free of charge. Patches needed only to make it build or run on that
+    system are fine.
   - Report bugs and make suggestions through the project's Issues page.
   - Link to the project, write about it, and show screenshots of it.
 
 You may NOT:
-  - Modify the software or its source code, other than the minimum needed to build it on your
-    own machine for your own use.
-  - Redistribute the software or its source code, in whole or in part, in any form (source,
-    binaries, packages, mirrors, or bundled with other software). Point people to the official
-    repository instead.
+  - Modify the software or its source code, other than the minimum needed to build it for your
+    own use or to package it as allowed above.
+  - Redistribute modified versions of the software or its source code, or parts of it, in any
+    form (source, binaries, packages, mirrors, or bundled with other software), beyond the
+    packaging allowed above.
   - Publish forks, derivative works, or "inspired by" copies of the code under another name, or
     use the code, name, logo or artwork in another project.
   - Sell, rent, license or otherwise charge for the software, or include it in anything that is
