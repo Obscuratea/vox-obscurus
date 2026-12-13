@@ -24,6 +24,8 @@ pub struct Status {
     /// Download progress, 0-100.
     pub progress: u32,
     pub message: String,
+    /// Installed with Nix (a VOX_NIX build): a new version is reported, but Nix does the updating.
+    pub nix: bool,
     #[serde(skip)]
     url: String,
     #[serde(skip)]
@@ -36,7 +38,7 @@ static STATUS: Mutex<Option<Status>> = Mutex::new(None);
 
 fn with<R>(f: impl FnOnce(&mut Status) -> R) -> R {
     let mut guard = STATUS.lock().unwrap();
-    let s = guard.get_or_insert_with(|| Status { state: "idle", current: env!("CARGO_PKG_VERSION").into(), ..Status::default() });
+    let s = guard.get_or_insert_with(|| Status { state: "idle", current: env!("CARGO_PKG_VERSION").into(), nix: cfg!(vox_nix), ..Status::default() });
     f(s)
 }
 
@@ -100,7 +102,14 @@ pub fn check() {
     set("checking", "");
     std::thread::spawn(|| {
         let api = dev_api().unwrap_or_else(|| format!("https://api.github.com/repos/{REPO}/releases/latest"));
-        match curl_text(&api).and_then(|text| parse_release(&text, appimage().is_some())) {
+        let how = if cfg!(vox_nix) {
+            Install::Nix
+        } else if appimage().is_some() {
+            Install::AppImage
+        } else {
+            Install::Package
+        };
+        match curl_text(&api).and_then(|text| parse_release(&text, how)) {
             Ok(Some(found)) => with(|s| {
                 s.state = "available";
                 s.latest = found.latest;
@@ -125,19 +134,32 @@ struct Found {
     size: u64,
 }
 
-/// `appimage`: look for the release's AppImage rather than its pacman package.
-fn parse_release(text: &str, appimage: bool) -> Result<Option<Found>, String> {
+/// How this copy was installed, so which file of a release it updates from.
+#[derive(Clone, Copy, PartialEq)]
+enum Install {
+    /// The pacman package.
+    Package,
+    /// The AppImage.
+    AppImage,
+    /// Nix builds from source: only the version matters, nothing is downloaded.
+    Nix,
+}
+
+fn parse_release(text: &str, how: Install) -> Result<Option<Found>, String> {
     let json: serde_json::Value = serde_json::from_str(text).map_err(|_| "GitHub's answer wasn't understood.".to_string())?;
     let tag = json["tag_name"].as_str().ok_or("That release has no version.")?;
     let latest = tag.trim_start_matches('v').to_string();
     if !newer(&latest, env!("CARGO_PKG_VERSION")) {
         return Ok(None);
     }
+    if how == Install::Nix {
+        return Ok(Some(Found { latest, notes: release_notes(&json), url: String::new(), sha_url: String::new(), size: 0 }));
+    }
     let assets = json["assets"].as_array().cloned().unwrap_or_default();
     let pick = |matches: &dyn Fn(&str) -> bool| assets.iter().find(|a| a["name"].as_str().is_some_and(matches));
     // Vox and Vox Pro share releases, so only files named after this edition ("vox-pro-0.5.0-...") are ours.
     let ours = format!("{PACKAGE}-");
-    let pkg = if appimage {
+    let pkg = if how == Install::AppImage {
         pick(&|n| n.starts_with(&ours) && n.ends_with(".AppImage") && n.contains("x86_64")).ok_or("That release has no AppImage yet.")?
     } else {
         pick(&|n| n.starts_with(&ours) && n.ends_with(".pkg.tar.zst") && n.contains("x86_64"))
@@ -153,11 +175,13 @@ fn parse_release(text: &str, appimage: bool) -> Result<Option<Found>, String> {
         .and_then(|a| a["browser_download_url"].as_str())
         .ok_or("That release has no checksum file, so it can't be verified.")?
         .to_string();
-    let mut notes = json["body"].as_str().unwrap_or_default().trim().to_string();
-    if notes.chars().count() > 1500 {
-        notes = notes.chars().take(1500).collect::<String>() + "...";
-    }
-    Ok(Some(Found { latest, notes, url, sha_url, size: pkg["size"].as_u64().unwrap_or(0) }))
+    Ok(Some(Found { latest, notes: release_notes(&json), url, sha_url, size: pkg["size"].as_u64().unwrap_or(0) }))
+}
+
+/// The release's notes, cut short if long.
+fn release_notes(json: &serde_json::Value) -> String {
+    let notes = json["body"].as_str().unwrap_or_default().trim().to_string();
+    if notes.chars().count() > 1500 { notes.chars().take(1500).collect::<String>() + "..." } else { notes }
 }
 
 fn cache_dir() -> PathBuf {
@@ -170,6 +194,9 @@ fn cache_dir() -> PathBuf {
 
 /// Download, verify and install the release found by `check` (on a thread).
 pub fn install() {
+    if cfg!(vox_nix) {
+        return;
+    }
     let (url, sha_url, size) = with(|s| (s.url.clone(), s.sha_url.clone(), s.size));
     if with(|s| s.state) != "available" || url.is_empty() {
         return;
@@ -341,13 +368,13 @@ mod tests {
         let url = format!("https://github.com/{REPO}/releases/download/v9.0.0");
         let pkg = format!(r#"{{"name":"{PACKAGE}-9.0.0-1-x86_64.pkg.tar.zst","browser_download_url":"{url}/p.pkg.tar.zst","size":5}}"#);
         let sha = format!(r#"{{"name":"{PACKAGE}-9.0.0-1-x86_64.pkg.tar.zst.sha256","browser_download_url":"{url}/p.sha256"}}"#);
-        let found = parse_release(&json(&format!("[{pkg},{sha}]")), false).unwrap().expect("newer release is found");
+        let found = parse_release(&json(&format!("[{pkg},{sha}]")), Install::Package).unwrap().expect("newer release is found");
         assert_eq!((found.latest.as_str(), found.size), ("9.0.0", 5));
-        assert!(parse_release(&json(&format!("[{pkg}]")), false).is_err(), "no checksum: not installable");
-        assert!(parse_release(&json("[]"), false).is_err(), "no package: not installable");
+        assert!(parse_release(&json(&format!("[{pkg}]")), Install::Package).is_err(), "no checksum: not installable");
+        assert!(parse_release(&json("[]"), Install::Package).is_err(), "no package: not installable");
         let evil = pkg.replace("https://github.com/", "https://example.com/");
-        assert!(parse_release(&json(&format!("[{evil},{sha}]")), false).is_err(), "foreign download host is refused");
-        assert!(parse_release(r#"{"tag_name":"v0.0.1","assets":[]}"#, false).unwrap().is_none(), "older: nothing to do");
+        assert!(parse_release(&json(&format!("[{evil},{sha}]")), Install::Package).is_err(), "foreign download host is refused");
+        assert!(parse_release(r#"{"tag_name":"v0.0.1","assets":[]}"#, Install::Package).unwrap().is_none(), "older: nothing to do");
     }
 
     #[test]
@@ -357,10 +384,10 @@ mod tests {
         let other = if PACKAGE == "vox-pro" { "vox-obscurus" } else { "vox-pro" };
         let file = |app: &str, ext: &str| format!(r#"{{"name":"{app}-9.0.0-x86_64.{ext}","browser_download_url":"{url}/{app}.{ext}","size":1}}"#);
         let assets = [other, PACKAGE].map(|app| [file(app, "AppImage"), file(app, "AppImage.sha256")].join(",")).join(",");
-        let found = parse_release(&json(&format!("[{assets}]")), true).unwrap().expect("found");
+        let found = parse_release(&json(&format!("[{assets}]")), Install::AppImage).unwrap().expect("found");
         assert_eq!(found.url, format!("{url}/{PACKAGE}.AppImage"), "the other edition's AppImage comes first and is skipped");
         let only_other = [file(other, "AppImage"), file(other, "AppImage.sha256")].join(",");
-        assert!(parse_release(&json(&format!("[{only_other}]")), true).is_err(), "a release with only the other edition is not ours");
+        assert!(parse_release(&json(&format!("[{only_other}]")), Install::AppImage).is_err(), "a release with only the other edition is not ours");
     }
 
     #[test]
@@ -370,9 +397,26 @@ mod tests {
         let pkg = format!(r#"{{"name":"{PACKAGE}-9.0.0-1-x86_64.pkg.tar.zst","browser_download_url":"{url}/p.pkg.tar.zst","size":5}}"#);
         let img = format!(r#"{{"name":"{PACKAGE}-9.0.0-x86_64.AppImage","browser_download_url":"{url}/v.AppImage","size":7}}"#);
         let sha = format!(r#"{{"name":"{PACKAGE}-9.0.0-x86_64.AppImage.sha256","browser_download_url":"{url}/v.sha256"}}"#);
-        let found = parse_release(&json(&format!("[{pkg},{img},{sha}]")), true).unwrap().expect("found");
+        let found = parse_release(&json(&format!("[{pkg},{img},{sha}]")), Install::AppImage).unwrap().expect("found");
         assert_eq!((found.url.as_str(), found.size), (format!("{url}/v.AppImage").as_str(), 7), "picks the AppImage, not the package");
-        assert!(parse_release(&json(&format!("[{pkg}]")), true).is_err(), "a release without an AppImage is not offered");
+        assert!(parse_release(&json(&format!("[{pkg}]")), Install::AppImage).is_err(), "a release without an AppImage is not offered");
+    }
+
+    #[test]
+    fn the_ui_is_told_whether_nix_does_the_updating() {
+        let json: serde_json::Value = serde_json::from_str(&status_json()).unwrap();
+        assert_eq!(json["nix"], serde_json::Value::Bool(cfg!(vox_nix)));
+    }
+
+    #[test]
+    fn nix_only_needs_the_version_not_a_file() {
+        // Nix builds from source, so a release counts even while its files are still being uploaded.
+        let json = r#"{"tag_name":"v99.0.0","body":"notes","assets":[]}"#;
+        let found = parse_release(json, Install::Nix).unwrap().expect("newer release is found");
+        assert_eq!(found.latest, "99.0.0");
+        assert_eq!(found.notes, "notes");
+        assert!(found.url.is_empty());
+        assert!(parse_release(json, Install::Package).is_err(), "a package install still needs its package");
     }
 
     #[test]
