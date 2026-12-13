@@ -829,7 +829,8 @@ Flickable {
                     title: ({ idle: "Updates", checking: "Checking for updates…", uptodate: "Up to date",
                               available: "Version " + about.u.latest + " is available", downloading: "Downloading " + about.u.latest + "…",
                               installing: "Installing…", installed: "Updated to " + about.u.latest, error: "Couldn't update" })[about.u.state] || "Updates"
-                    note: about.u.state === "error" ? about.u.message : about.u.state === "available" ? about.u.notes : ""
+                    note: about.u.state === "error" ? about.u.message
+                          : about.u.state === "available" ? (about.u.nix ? "Installed with Nix: update it with nix flake update." : about.u.notes) : ""
                     noteColor: about.u.state === "error" ? scroller.app.danger : scroller.app.faint
                     Lnk {
                         visible: !about.busy && about.u.state !== "available" && about.u.state !== "installed"
@@ -837,7 +838,7 @@ Flickable {
                         onClicked: scroller.app.checkForUpdate()
                     }
                     Lnk {
-                        visible: about.u.state === "available"
+                        visible: about.u.state === "available" && !about.u.nix
                         text: "Update"
                         tip: "Downloads the new version, checks it and installs it. Your settings are not touched."
                         onClicked: scroller.app.installUpdate()

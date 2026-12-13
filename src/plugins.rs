@@ -264,8 +264,29 @@ struct World {
 /// of the system it was built on, and the AppImage's lilv was built on Ubuntu.
 pub fn default_lv2_path() -> String {
     let home = std::env::var("HOME").unwrap_or_default();
-    [format!("{home}/.lv2"), "/usr/local/lib/lv2".into(), "/usr/local/lib64/lv2".into(), "/usr/lib/lv2".into(), "/usr/lib64/lv2".into(), "/usr/lib/x86_64-linux-gnu/lv2".into()]
-        .join(":")
+    #[allow(unused_mut)]
+    let mut dirs = vec![format!("{home}/.lv2"), "/usr/local/lib/lv2".into(), "/usr/local/lib64/lv2".into(), "/usr/lib/lv2".into(), "/usr/lib64/lv2".into(), "/usr/lib/x86_64-linux-gnu/lv2".into()];
+    #[cfg(vox_nix)]
+    dirs.extend(nix_plugin_dirs_here("lv2").iter().map(|p| p.to_string_lossy().into_owned()));
+    dirs.join(":")
+}
+
+/// NixOS keeps plugins in its profiles, not in /usr: the user's, the per-user one and the system's.
+#[cfg(vox_nix)]
+fn nix_plugin_dirs(home: Option<&std::path::Path>, user: Option<&str>, kind: &str) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = home.iter().map(|h| h.join(".nix-profile/lib").join(kind)).collect();
+    if let Some(user) = user.filter(|u| !u.is_empty()) {
+        dirs.push(PathBuf::from(format!("/etc/profiles/per-user/{user}/lib/{kind}")));
+    }
+    dirs.push(PathBuf::from(format!("/run/current-system/sw/lib/{kind}")));
+    dirs
+}
+
+/// `nix_plugin_dirs` for this user.
+#[cfg(vox_nix)]
+fn nix_plugin_dirs_here(kind: &str) -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    nix_plugin_dirs(home.as_deref(), std::env::var("USER").ok().as_deref(), kind)
 }
 
 /// Where CLAP and VST3 plugins are looked for. `VOX_PLUGIN_PATH` (colon separated) adds more.
@@ -275,9 +296,13 @@ fn plugin_dirs() -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut clap: Vec<PathBuf> = std::env::var("CLAP_PATH").map(|v| v.split(':').filter(|s| !s.is_empty()).map(PathBuf::from).collect()).unwrap_or_default();
     clap.extend(home.iter().map(|h| h.join(".clap")));
     clap.extend(["/usr/lib/clap", "/usr/lib64/clap", "/usr/local/lib/clap"].map(PathBuf::from));
+    #[cfg(vox_nix)]
+    clap.extend(nix_plugin_dirs_here("clap"));
     clap.extend(extra.clone());
     let mut vst3: Vec<PathBuf> = home.iter().map(|h| h.join(".vst3")).collect();
     vst3.extend(["/usr/lib/vst3", "/usr/lib64/vst3", "/usr/local/lib/vst3"].map(PathBuf::from));
+    #[cfg(vox_nix)]
+    vst3.extend(nix_plugin_dirs_here("vst3"));
     vst3.extend(extra);
     (clap, vst3)
 }
@@ -642,6 +667,27 @@ fn serve(rx: mpsc::Receiver<Request>, catalog: Arc<Mutex<String>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(vox_nix)]
+    fn nix_looks_in_the_profile_folders() {
+        assert_eq!(
+            nix_plugin_dirs(Some(std::path::Path::new("/home/a")), Some("a"), "lv2"),
+            vec![
+                PathBuf::from("/home/a/.nix-profile/lib/lv2"),
+                PathBuf::from("/etc/profiles/per-user/a/lib/lv2"),
+                PathBuf::from("/run/current-system/sw/lib/lv2"),
+            ]
+        );
+    }
+
+    #[test]
+    #[cfg(vox_nix)]
+    fn nix_without_user_skips_the_per_user_profile() {
+        let dirs = nix_plugin_dirs(Some(std::path::Path::new("/home/a")), None, "clap");
+        assert!(dirs.iter().all(|p| !p.starts_with("/etc/profiles")), "{dirs:?}");
+        assert!(nix_plugin_dirs(None, Some(""), "vst3").iter().all(|p| !p.starts_with("/etc/profiles")), "empty USER too");
+    }
     use crate::plugin_slots::{MAX_SLOTS, sanitize};
     use std::collections::BTreeMap;
 

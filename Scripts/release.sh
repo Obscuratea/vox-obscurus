@@ -23,3 +23,5 @@ PRO=0 . Scripts/edition.sh
 echo
 echo "Ready in release/. When you want to publish (this posts to GitHub; the AppImage workflow then adds both AppImages):"
 echo "  gh release create v$VER release/* --repo $REPO --title \"Vox $VER\" --notes-file NOTES.md"
+echo "Then move the stable branch the Nix flake follows (README, NixOS) to this release:"
+echo "  git push origin v$VER^{commit}:refs/heads/stable"
