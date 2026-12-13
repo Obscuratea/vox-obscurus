@@ -1,9 +1,10 @@
-**New: Orbit.** A second look for the mixer. Switch between Classic and Orbit in the top bar.
+**Fixes**
 
-- Inputs sit on the left, outputs on the right, and a line joins each input to every output it goes to. Lines light up as sound passes through them.
-- Drag from the middle of an input onto an output to connect them. Do it again to disconnect.
-- Drag a ring to change its level, scroll for 1 dB steps, double-click for 0 dB, right-click to mute.
-- Click a channel to open its card: level, mute and solo, its effects and where it goes. Groups fold up when you have a lot of channels.
-- Open lens shows one channel up close: a big level dial, its effects in the order the sound passes through them, and its EQ.
+- Orbit: a long tag line on a channel's card now gets cut short instead of making the card wider.
+- AppImage: on a system without PipeWire, Vox now opens and tells you PipeWire isn't there, instead of not starting at all.
 
-Classic is unchanged. Works in Vox and Vox Pro.
+**License**
+
+- You can now share and package the official releases (AUR, Flathub, Nix and so on), as long as they stay unchanged and free. Modified versions, forks and resale are still not allowed.
+
+Works in Vox and Vox Pro.
