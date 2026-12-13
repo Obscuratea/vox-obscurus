@@ -15,8 +15,8 @@ A release can't be built unless it passes. Vox Pro is the same code: `Scripts/te
 | Parametric EQ | Every filter type, output gain, old saves |
 | Settings | Old settings files still load, channel limits, unique labels |
 | Recording | WAV, FLAC (checked with `flac`), Opus (checked with `ffmpeg`) |
-| Updater | Versions, checksums, only a real AppImage replaces the AppImage |
-| Autostart | The entry runs this program |
+| Updater | Versions, checksums, only a real AppImage replaces the AppImage, Nix only needs the version |
+| Autostart | The entry runs this program (on Nix: by name, as its path changes with each update) |
 | Interface | Program lists: badges, send-back, dragging (`tests/qml`) |
 | CPU | No AVX-512 instructions, so it runs on older CPUs |
 
@@ -54,6 +54,13 @@ and checks that all of Vox's devices appear.
 | Debian 12 | 0.3.65 | too old |
 
 Last run 2026-11-27.
+
+## NixOS
+
+`Scripts/test_nix.sh` builds Vox and Vox Pro with the flake in a `nixos/nix` container, starts each with
+PipeWire from Nix, and checks that all of their devices appear. The Nix build is also built on every push
+([results](https://github.com/Obscuratea/vox-obscurus/actions/workflows/nix.yml)). The Nix-only code is tested
+with `VOX_NIX=1 cargo test` (add `--features pro` for the plugin folders).
 
 ## Not tested yet
 

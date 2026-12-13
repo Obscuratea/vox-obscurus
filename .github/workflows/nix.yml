@@ -1,0 +1,16 @@
+# Builds Vox and Vox Pro with the flake (flake.nix) on every push, so a change that breaks the Nix build shows
+# up here. Scripts/test_nix.sh does the same on this computer and also starts both builds.
+name: Nix
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - name: Build Vox and Vox Pro
+        run: nix build .#vox .#vox-pro -L
