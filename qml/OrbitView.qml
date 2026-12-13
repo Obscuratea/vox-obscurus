@@ -87,12 +87,16 @@ Item {
         return app.subOf(kind, i);
     }
 
-    readonly property bool selIsStrip: app.sel.kind === "strip"
+    // Something is picked and lit up. A click on empty space puts everything out (and the dots stop).
+    property bool lit: true
+    function pick(kind, index) { lit = true; app.pickChannel(kind, index); }
+    function unpick() { if (!lit) return; lit = false; if (app.inspShown) app.closeInspector(); }
+    readonly property bool selIsStrip: lit && app.sel.kind === "strip"
     // Moves the dots along the picked source's beams; runs only while they can be seen.
     property real phase: 0
     NumberAnimation on phase {
         from: 0; to: 1; duration: 1800; loops: Animation.Infinite
-        running: view.app.anim && view.app.awake && view.visible && view.beams.some(b => b.mine)
+        running: view.app.anim && view.app.awake && view.visible && Qt.application.state === Qt.ApplicationActive && view.beams.some(b => b.mine)
     }
     // The beams: one per (source node, output node) pair with at least one route between their channels.
     readonly property var beams: {
@@ -107,6 +111,8 @@ Item {
         out.sort((p, q) => (p.mine ? 1 : 0) - (q.mine ? 1 : 0));
         return out;
     }
+
+    MouseArea { anchors.fill: parent; onClicked: view.unpick() }
 
     // ---- Beams ----
     Repeater {
@@ -255,8 +261,8 @@ Item {
             gain: ch.gain_db || 0
             muted: !!ch.mute
             level: view.levelOf("strip", modelData.members)
-            selected: !bundle && view.app.sel.kind === "strip" && view.app.sel.index === modelData.index
-            onPicked: bundle ? view.fold(modelData.group.id) : view.app.pickChannel("strip", modelData.index)
+            selected: !bundle && view.lit && view.app.sel.kind === "strip" && view.app.sel.index === modelData.index
+            onPicked: bundle ? view.fold(modelData.group.id) : view.pick("strip", modelData.index)
             onGainMoved: v => view.setGain("strip", modelData.index, v)
             onMuteToggled: view.toggleMute("strip", modelData.index)
             onPatchMoved: (px, py) => {
@@ -304,8 +310,8 @@ Item {
             muted: !!ch.mute
             level: view.levelOf("bus", modelData.members)
             hot: !bundle && view.hotBus === modelData.index
-            selected: !bundle && (view.app.sel.kind === "bus" && view.app.sel.index === modelData.index || gets)
-            onPicked: bundle ? view.fold(modelData.group.id) : view.app.pickChannel("bus", modelData.index)
+            selected: !bundle && view.lit && (view.app.sel.kind === "bus" && view.app.sel.index === modelData.index || gets)
+            onPicked: bundle ? view.fold(modelData.group.id) : view.pick("bus", modelData.index)
             onGainMoved: v => view.setGain("bus", modelData.index, v)
             onMuteToggled: view.toggleMute("bus", modelData.index)
         }

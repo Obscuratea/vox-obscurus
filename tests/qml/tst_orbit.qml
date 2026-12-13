@@ -31,6 +31,8 @@ Item {
         property var blank: ({ label: "", routes: [], gain_db: 0 })
         property var picked: null
         property var added: null
+        property bool inspShown: true
+        function closeInspector() { inspShown = false; }
         property bool anim: true; property bool awake: true; property bool dark: true; property bool soft: true
         property color accent: "#e040a0"; property color accentEnd: "#a040e0"; property color ember: "#feb963"
         property color danger: "red"; property color dim: "#888"; property color faint: "#666"; property color ink: "white"
@@ -53,7 +55,8 @@ Item {
             fakeApp.cfg = fakeApp.fresh();
             fakeApp.ui = { folded: [] };
             fakeApp.sel = { kind: "strip", index: 0 };
-            fakeApp.picked = null; fakeApp.added = null;
+            fakeApp.picked = null; fakeApp.added = null; fakeApp.inspShown = true;
+            view.lit = true;
             fakeApp.showVirtual = true;
             wait(20);
         }
@@ -130,6 +133,17 @@ Item {
             const folded = nodes(view).find(n => n.count === 2 && n.visible);
             mouseClick(folded);
             compare(fakeApp.ui.folded, [], "a click on the folded node unfolds it");
+        }
+        function test_a_click_on_empty_space_unpicks_everything() {
+            mouseClick(win, 560, 20);
+            verify(!view.lit);
+            verify(!fakeApp.inspShown, "the inspector closes");
+            compare(view.beams.filter(b => b.mine).length, 0, "no beam is lit, so no dots move");
+            verify(!node("IN1").selected);
+            compare(node("B1").sub, "Vox B1 (Mic)", "no \"gets\" line with nothing picked");
+            mouseClick(node("IN1"));
+            verify(view.lit);
+            compare(view.beams.filter(b => b.mine).length, 1);
         }
         function test_hidden_groups_leave_the_field() {
             fakeApp.showVirtual = false;
