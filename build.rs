@@ -59,6 +59,12 @@ fn main() {
     let mut qt = cc::Build::new();
     qt.cpp(true).file("src/qt_shim.cpp").flag_if_supported("-fPIC");
     println!("cargo:rustc-link-lib=Qt6Widgets");
+    // VOX_NIX=1 is set by flake.nix: the Nix build's updater, autostart and plugin folders (see those files).
+    println!("cargo:rustc-check-cfg=cfg(vox_nix)");
+    println!("cargo:rerun-if-env-changed=VOX_NIX");
+    if std::env::var_os("VOX_NIX").is_some() {
+        println!("cargo:rustc-cfg=vox_nix");
+    }
     // VOX_NO_KWINDOWSYSTEM=1 builds without KWindowSystem (no KWin blur), for the AppImage.
     println!("cargo:rerun-if-env-changed=VOX_NO_KWINDOWSYSTEM");
     let kwindowsystem = std::env::var_os("VOX_NO_KWINDOWSYSTEM").is_none();

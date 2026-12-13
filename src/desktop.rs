@@ -24,6 +24,15 @@ fn autostart_entry(exe: &str) -> String {
     )
 }
 
+/// The program the autostart entry runs. Nix: by name, as its /nix/store path changes with every update.
+/// Elsewhere: this exact file (as installed, or as built when run from a build).
+fn autostart_exe() -> Option<String> {
+    if cfg!(vox_nix) {
+        return Some(crate::APP_ID.to_string());
+    }
+    std::env::current_exe().ok().and_then(|p| p.to_str().map(String::from))
+}
+
 /// Add or remove the autostart entry so it matches the setting. Only touches the file when it has to.
 pub fn set_autostart(on: bool) {
     let Some(file) = autostart_file() else { return };
@@ -33,7 +42,7 @@ pub fn set_autostart(on: bool) {
         }
         return;
     }
-    let Some(exe) = std::env::current_exe().ok().and_then(|p| p.to_str().map(String::from)) else { return };
+    let Some(exe) = autostart_exe() else { return };
     let wanted = autostart_entry(&exe);
     if std::fs::read_to_string(&file).ok().as_deref() == Some(wanted.as_str()) {
         return;
@@ -70,6 +79,20 @@ pub fn watch_lock(shared: Arc<Shared>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(vox_nix)]
+    fn on_nix_autostart_runs_the_program_by_name() {
+        // The /nix/store path changes with every update; the name on PATH doesn't.
+        assert_eq!(autostart_exe().as_deref(), Some(crate::APP_ID));
+    }
+
+    #[test]
+    #[cfg(not(vox_nix))]
+    fn elsewhere_autostart_runs_this_exact_file() {
+        let exe = std::env::current_exe().unwrap();
+        assert_eq!(autostart_exe().as_deref(), exe.to_str());
+    }
 
     #[test]
     fn the_autostart_entry_runs_this_program() {
