@@ -3,10 +3,9 @@
 [![Tests](https://github.com/Obscuratea/vox-obscurus/actions/workflows/tests.yml/badge.svg)](https://github.com/Obscuratea/vox-obscurus/actions/workflows/tests.yml)
 
 Audio mixer and router for Linux (PipeWire). Rust + Qt Quick. Not affiliated with VB-Audio.
-Previously named Vox Obscurus; the repository and the package keep the old name, `vox-obscurus`.
 
 Made by [Obscuratea](https://github.com/Obscuratea), who designs Vox, decides what it does and how it
-looks, tests every release and publishes it. The code is written with Claude Code (an AI coding tool);
+looks, tests every release and publishes it. The code is written with Claude Code and reviewed by a human;
 [TESTING.md](TESTING.md) says how it is tested.
 
 More channels and plugins: [Vox Pro](pro/README.md), built from this same code and released alongside Vox.
@@ -83,7 +82,7 @@ still see-through); the Arch package has it.
 
     sudo pacman -U vox-obscurus-*-x86_64.pkg.tar.zst
 
-**NixOS: the flake.** Built from source on your computer, from the newest release (the `stable` branch). Try it with:
+**NixOS** Try it with:
 
     nix run github:Obscuratea/vox-obscurus/stable
 
@@ -107,7 +106,7 @@ Settings: `~/.config/vox-obscurus/settings.json` (plus a `.bak`).
 Vox Pro is built from this same code: `cargo run --release --features pro` (also needs lilv). Its own
 README, licence and package files are in [pro/](pro/). The scripts take `--pro` too, e.g. `Scripts/test.sh --pro`.
 
-## Support
+## Support me if you like what I'm doing
 
 - Ko-fi: https://ko-fi.com/obscuratea
 - Patreon: https://patreon.com/Obscuratea
