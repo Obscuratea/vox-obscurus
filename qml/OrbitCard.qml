@@ -15,7 +15,7 @@ Rectangle {
     readonly property string group: app.groupOf(kind, slot)
     readonly property color tint: group === "a" ? app.accent : group === "b" ? app.accentEnd : app.dark ? app.ember : Qt.darker(app.ember, 1.7)
     readonly property color tintEnd: group === "a" ? app.accentEnd : app.accent
-    readonly property string kindName: ({ hw: "HARDWARE IN", virt: "VIRTUAL IN", a: "LISTEN OUT", b: "SEND OUT" })[group] || ""
+    readonly property string kindName: ({ hw: "HARDWARE IN", virt: "VIRTUAL IN", a: "A BUS", b: "B BUS" })[group] || ""
     readonly property real level: {
         const m = isBus ? app.meters.buses : app.meters.strips;
         const p = m && m[slot] ? Math.max(m[slot][0], m[slot][1]) : 0;
@@ -31,7 +31,7 @@ Rectangle {
     // key: the on/off field in its settings; Bass, Bright and Pitch have none (they are on when not at zero) and open Lens instead.
     readonly property var effects: {
         const gate = { label: "Gate", stage: "gate", key: "gate_on" }, eq = { label: "EQ", stage: "eq", key: "eq_on" },
-              comp = { label: "Comp", stage: "comp", key: "comp_on" }, fx = { label: "Plugins", stage: "plugins", key: "fx_on" },
+              comp = { label: "Comp", stage: "comp", key: "comp_on" }, fx = { label: "FX", stage: "plugins", key: "fx_on" },
               lim = { label: "Limiter", stage: "limiter", key: "limiter_on" };
         const e = group === "hw" ? [gate, { label: "Bass", stage: "bass", value: "bass_db" }, { label: "Bright", stage: "bright", value: "brightness_db" }, eq, comp, fx,
                                     { label: "Pitch", stage: "pitch", value: "pitch_semitones" }, { label: "Duck", stage: "duck", key: "duck_on" }]

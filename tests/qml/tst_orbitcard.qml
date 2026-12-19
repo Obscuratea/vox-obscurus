@@ -80,10 +80,10 @@ Item {
             fakeApp.sel = { kind: "strip", index: 1 };
             wait(20);
             verify(!button("Gate"), "a virtual input has no gate");
-            verify(!button("Plugins"), "no plugins chip outside Vox Pro");
+            verify(!button("FX"), "no FX chip outside Vox Pro");
             fakeApp.pro = true;
             wait(20);
-            verify(button("Plugins"));
+            verify(button("FX"));
             fakeApp.sel = { kind: "bus", index: 0 };
             wait(20);
             verify(button("Limiter") && button("Mono") && button("Dim"));

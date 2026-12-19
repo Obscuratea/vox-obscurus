@@ -19,7 +19,7 @@ Rectangle {
     readonly property bool virtualOut: isBus && !!ch.virtual_output
     readonly property string streamName: app.slug(ch.label)
     readonly property string group: app.groupOf(kind, slot)
-    readonly property string kindName: ({ hw: "input", virt: "virtual input", a: "listen output", b: "send output" })[group]
+    readonly property string kindName: ({ hw: "hardware input", virt: "virtual input", a: "hardware bus", b: "virtual bus" })[group]
     readonly property bool lastOne: app.countOf(group) <= 1
     readonly property string me: kind + ":" + slot + ":" + (ch.label || "")
     readonly property string node: app.nodePrefix + streamName
@@ -452,6 +452,18 @@ Rectangle {
                     ReductionBar { app: insp.app; label: "Turning down"; amount: insp.reduction }
                 }
 
+                // ---- Mute group: the inputs the "Mics live / Mics muted" button switches ----
+                Block {
+                    visible: !insp.isBus
+                    app: insp.app
+                    title: "Mute group"
+                    note: insp.app.muteGroup.length === 0 ? "Off on every input: the Mics button mutes the virtual mics"
+                                                          : "The Mics button mutes the inputs in the group"
+                    switchable: true
+                    on: !!insp.ch.mute_group
+                    onToggled: insp.set(s => s.mute_group = !s.mute_group)
+                }
+
                 // ---- Limiter on an output ----
                 Block {
                     visible: insp.isBus
@@ -475,10 +487,12 @@ Rectangle {
                 Block {
                     visible: insp.app.pro
                     app: insp.app
-                    title: "Plugins"
-                    switchable: insp.plugins.length > 0
-                    on: insp.plugins.length === 0 || insp.ch.fx_on !== false
-                    onToggled: insp.set(c => c.fx_on = c.fx_on === false)
+                    title: "FX"
+                    // The switch bypasses the whole chain, like the FX button on the strip; with no plugins yet
+                    // there is nothing to switch, so it opens the rack to add one.
+                    switchable: true
+                    on: insp.plugins.length > 0 && insp.ch.fx_on !== false
+                    onToggled: insp.plugins.length === 0 ? insp.app.openRack(insp.kind, insp.slot) : insp.set(c => c.fx_on = c.fx_on === false)
                     Repeater {
                         model: insp.plugins.length
                         RowLayout {

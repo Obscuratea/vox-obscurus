@@ -325,7 +325,7 @@ ApplicationWindow {
                 const pool = group === "hw" ? hwLabels : virtLabels;
                 const label = pool.find(l => !c.strips.some(s => s.label === l));
                 const routes = c.buses.map(() => false);
-                // A new virtual input plays on the first listen output, so you hear what lands there.
+                // A new virtual input plays on the first A bus, so you hear what lands there.
                 const firstA = c.buses.findIndex(b => !b.virtual_output);
                 if (group === "virt" && firstA >= 0) routes[firstA] = true;
                 c.strips.push({ label: label, virtual_input: group === "virt", routes: routes });
@@ -524,10 +524,16 @@ ApplicationWindow {
         flash("Sent to " + label);
     }
 
-    // Both virtual mics at once, for a quick "nobody can hear me" button.
-    readonly property bool micsMuted: bIdx.length > 0 && bIdx.every(i => (cfg.buses[i] || blank).mute)
+    // A quick "nobody can hear me" button. It mutes the inputs in the mute group (chosen in each input's
+    // inspector); with no input in the group it mutes every virtual mic instead, as it always did.
+    readonly property var muteGroup: (cfg.strips || []).map((s, i) => s.mute_group ? i : -1).filter(i => i >= 0)
+    readonly property bool micsMuted: muteGroup.length > 0 ? muteGroup.every(i => (cfg.strips[i] || blank).mute)
+                                                           : bIdx.length > 0 && bIdx.every(i => (cfg.buses[i] || blank).mute)
     function muteMics(muted) {
-        change(c => { for (const i of bIdx) c.buses[i].mute = muted; });
+        change(c => {
+            if (muteGroup.length > 0) for (const i of muteGroup) c.strips[i].mute = muted;
+            else for (const i of bIdx) c.buses[i].mute = muted;
+        });
     }
 
     // ---- Scenes: saved layouts of every strip and bus (not the look) ----
@@ -537,7 +543,7 @@ ApplicationWindow {
     // scene, so they are left out too.
     function snapshot() {
         const strips = plain(cfg.strips), buses = plain(cfg.buses);
-        for (const s of strips) { delete s.solo; s.name = ""; }
+        for (const s of strips) { delete s.solo; s.name = ""; delete s.mute_group; }
         for (const b of buses) b.name = "";
         return { strips: strips, buses: buses };
     }
@@ -572,7 +578,7 @@ ApplicationWindow {
             for (const s of c.strips) {
                 const from = scene.strips.find(x => x.label === s.label && !!x.virtual_input === !!s.virtual_input);
                 if (!from) continue;
-                const keep = { label: s.label, name: s.name || "", virtual_input: s.virtual_input };
+                const keep = { label: s.label, name: s.name || "", virtual_input: s.virtual_input, mute_group: !!s.mute_group };
                 Object.assign(s, plain(from), keep);
                 s.routes = c.buses.map(b => {
                     const j = scene.buses.findIndex(x => x.label === b.label);
@@ -994,7 +1000,7 @@ ApplicationWindow {
 
                     // Show or hide a whole group of channels: a label with a small switch, as in the mock-up.
                     Repeater {
-                        model: [{ key: "show_inputs", label: "Inputs", icon: "mic" }, { key: "show_virtual", label: "Virtual", icon: "app" }, { key: "show_outputs", label: "Outputs", icon: "out" }]
+                        model: [{ key: "show_inputs", label: "Inputs", icon: "mic" }, { key: "show_virtual", label: "Virtual", icon: "app" }, { key: "show_outputs", label: "Busses", icon: "out" }]
                         Rectangle {
                             id: show
                             required property var modelData
@@ -1138,7 +1144,8 @@ ApplicationWindow {
                         MouseArea { id: panicMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: win.muteMics(!win.micsMuted) }
                         ToolTip.visible: panicMouse.containsMouse
                         ToolTip.delay: 400
-                        ToolTip.text: win.micsMuted ? "Every B mic is muted: nobody on a call or stream hears you. Click to go live." : "Mute every B mic at once, so nobody on a call or stream hears you"
+                        ToolTip.text: win.muteGroup.length > 0 ? (win.micsMuted ? "The inputs in the mute group are muted. Click to go live." : "Mute the inputs in the mute group at once (pick them in each input's inspector).")
+                                      : win.micsMuted ? "Every B mic is muted: nobody on a call or stream hears you. Click to go live." : "Mute every B mic at once, so nobody on a call or stream hears you. To mute chosen inputs instead, put them in the mute group (in an input's inspector)."
                     }
                 }
                 Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: win.line }

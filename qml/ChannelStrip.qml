@@ -171,8 +171,8 @@ Card {
                 app: strip.app
                 text: "EQ"
                 checked: !!strip.ch.eq_on
-                tip: "Parametric EQ on this input (opens the editor)"
-                onToggled: strip.app.openEq("strip", strip.slot)
+                tip: "Parametric EQ on this input, on or off (edit it from the inspector or the EQ page)"
+                onToggled: strip.set(s => s.eq_on = !s.eq_on)
             }
             Pill {
                 Layout.fillWidth: true; Layout.preferredWidth: 20
@@ -189,7 +189,7 @@ Card {
                 text: "FX"
                 readonly property int count: (strip.ch.plugins || []).length
                 checked: count > 0 && strip.ch.fx_on !== false
-                tip: count === 0 ? "Plugins: none yet (opens the rack)" : "Plugins: " + count + (strip.ch.fx_on !== false ? " in use" : ", all bypassed")
+                tip: count === 0 ? "FX: no plugins yet (opens the rack)" : "FX: " + count + (count === 1 ? " plugin" : " plugins") + (strip.ch.fx_on !== false ? " in use" : ", all bypassed")
                 onToggled: count === 0 ? strip.app.openRack("strip", strip.slot) : strip.set(s => s.fx_on = s.fx_on === false)
             }
         }
@@ -199,8 +199,8 @@ Card {
             app: strip.app
             text: "EQ"
             checked: !!strip.ch.eq_on
-            tip: "Parametric EQ on this output (opens the editor)"
-            onToggled: strip.app.openEq("bus", strip.slot)
+            tip: "Parametric EQ on this output, on or off (edit it from the inspector or the EQ page)"
+            onToggled: strip.set(b => b.eq_on = !b.eq_on)
         }
         Pill {
             visible: strip.isBus && !strip.condensed
@@ -220,7 +220,7 @@ Card {
             text: "FX"
             readonly property int count: (strip.ch.plugins || []).length
             checked: count > 0 && strip.ch.fx_on !== false
-            tip: count === 0 ? "Plugins: none yet (opens the rack)" : "Plugins: " + count + (strip.ch.fx_on !== false ? " in use" : ", all bypassed")
+            tip: count === 0 ? "FX: no plugins yet (opens the rack)" : "FX: " + count + (count === 1 ? " plugin" : " plugins") + (strip.ch.fx_on !== false ? " in use" : ", all bypassed")
             onToggled: count === 0 ? strip.app.openRack("bus", strip.slot) : strip.set(b => b.fx_on = b.fx_on === false)
         }
         // A virtual input shows how many programs play into it.

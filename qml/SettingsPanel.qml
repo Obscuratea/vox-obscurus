@@ -318,10 +318,10 @@ Flickable {
 
                 Repeater {
                     model: [
-                        { group: "hw", title: "Hardware inputs", one: "input" },
+                        { group: "hw", title: "Hardware inputs", one: "hardware input" },
                         { group: "virt", title: "Virtual inputs", one: "virtual input" },
-                        { group: "a", title: "Listen outputs", one: "listen output" },
-                        { group: "b", title: "Virtual mics", one: "virtual mic" }
+                        { group: "a", title: "A busses", one: "hardware bus" },
+                        { group: "b", title: "B busses", one: "virtual bus" }
                     ]
                     ColumnLayout {
                         id: groupRow
@@ -366,7 +366,7 @@ Flickable {
                     }
                 }
                 Repeater {
-                    model: [{ key: "show_inputs", title: "Show hardware inputs" }, { key: "show_virtual", title: "Show virtual inputs" }, { key: "show_outputs", title: "Show outputs" }]
+                    model: [{ key: "show_inputs", title: "Show hardware inputs" }, { key: "show_virtual", title: "Show virtual inputs" }, { key: "show_outputs", title: "Show busses" }]
                     Opt {
                         id: showOpt
                         required property var modelData

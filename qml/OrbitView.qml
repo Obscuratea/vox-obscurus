@@ -21,8 +21,8 @@ Item {
         return g;
     }
     readonly property var outGroups: app.showOutputs ? [
-        { id: "a", label: "LISTEN", kind: "bus", color: aColor, members: app.aIdx },
-        { id: "b", label: "SEND", kind: "bus", color: bColor, members: app.bIdx }
+        { id: "a", label: "A BUSSES", kind: "bus", color: aColor, members: app.aIdx },
+        { id: "b", label: "B BUSSES", kind: "bus", color: bColor, members: app.bIdx }
     ] : []
 
     // Where everything sits in a column `height` tall: group headers and nodes, each node `step` apart.
@@ -304,7 +304,7 @@ Item {
             color: modelData.group.color
             count: bundle ? modelData.members.length : 0
             tag: bundle ? "" : view.app.tagOf("bus", modelData.index)
-            name: bundle ? (modelData.group.id === "a" ? "Listen outputs" : "Send outputs") : view.app.nameOf("bus", modelData.index)
+            name: bundle ? (modelData.group.id === "a" ? "A busses" : "B busses") : view.app.nameOf("bus", modelData.index)
             // An output without a name of its own is called after its device; don't say it twice.
             readonly property string device: view.app.subOf("bus", modelData.index)
             sub: bundle ? "" : gets ? "gets " + view.app.nameOf("strip", view.app.sel.index) : device === name ? "" : device

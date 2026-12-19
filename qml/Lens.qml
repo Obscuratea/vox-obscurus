@@ -16,7 +16,7 @@ Item {
     readonly property string group: app.groupOf(kind, slot)
     readonly property color tint: group === "a" ? app.accent : group === "b" ? app.accentEnd : app.dark ? app.ember : Qt.darker(app.ember, 1.7)
     readonly property color tintEnd: group === "a" ? app.accentEnd : app.accent
-    readonly property string kindName: ({ hw: "HARDWARE IN", virt: "VIRTUAL IN", a: "LISTEN OUT", b: "SEND OUT" })[group] || ""
+    readonly property string kindName: ({ hw: "HARDWARE IN", virt: "VIRTUAL IN", a: "A BUS", b: "B BUS" })[group] || ""
     readonly property real peak: {
         const m = isBus ? app.meters.buses : app.meters.strips;
         return m && m[slot] ? Math.max(m[slot][0], m[slot][1]) : 0;
@@ -41,9 +41,9 @@ Item {
                 : ["eq", "plugins", "limiter"];
         return t.filter(x => x !== "plugins" || app.pro);
     }
-    readonly property var names: ({ gate: "Gate", bass: "Bass", bright: "Bright", eq: "EQ", comp: "Comp", plugins: "Plugins",
+    readonly property var names: ({ gate: "Gate", bass: "Bass", bright: "Bright", eq: "EQ", comp: "Comp", plugins: "FX",
                                     pitch: "Pitch", duck: "Duck", limiter: "Limiter", mono: "Mono", dim: "Dim" })
-    readonly property var longNames: ({ gate: "GATE", bass: "BASS", bright: "BRIGHTNESS", comp: "COMPRESSOR", plugins: "PLUGINS",
+    readonly property var longNames: ({ gate: "GATE", bass: "BASS", bright: "BRIGHTNESS", comp: "COMPRESSOR", plugins: "FX",
                                         pitch: "PITCH", duck: "AUTO-DUCK", limiter: "LIMITER", mono: "MONO", dim: "DIM" })
     // The stage whose controls show under the tiles.
     readonly property string stage: stages.indexOf(app.lensStage) >= 0 ? app.lensStage : "eq"

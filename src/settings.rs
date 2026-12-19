@@ -72,6 +72,9 @@ pub struct Strip {
     /// The whole plugin chain is in use (the FX switch on the strip); off bypasses every plugin at once.
     #[serde(skip_serializing_if = "not_pro")]
     pub fx_on: bool,
+    /// In the mute group: the "Mics live / Mics muted" button, its shortcut and the lock-screen mute switch
+    /// this input. With no input in the group they mute the B mics instead.
+    pub mute_group: bool,
     /// Listen-only solo: while any strip is soloed the A buses play only the soloed strips. The B mics
     /// are unaffected. Not saved: Vox always starts with nothing soloed.
     #[serde(skip_serializing)]
@@ -112,6 +115,7 @@ impl Default for Strip {
             eq_db: None,
             plugins: Vec::new(),
             fx_on: true,
+            mute_group: false,
             solo: false,
         }
     }

@@ -63,7 +63,7 @@ Item {
         property string group
         height: 20
         readonly property int count: app.countOf(group)
-        readonly property string one: ({ hw: "input", virt: "virtual input", a: "listen output", b: "send output" })[group]
+        readonly property string one: ({ hw: "hardware input", virt: "virtual input", a: "hardware bus", b: "virtual bus" })[group]
         Row {
             anchors.left: parent.left
             anchors.right: steps.left
@@ -205,8 +205,8 @@ Item {
             spacing: view.sectionGap
             Section { host: view; height: parent.height; title: "Inputs"; icon: "mic"; sub: ""; group: "hw"; slots: view.app.hwIdx; shown: view.app.showInputs }
             Section { host: view; height: parent.height; title: view.condensed && view.app.virtIdx.length < 2 ? "Virtual" : "Virtual inputs"; icon: "app"; sub: ""; group: "virt"; slots: view.app.virtIdx; shown: view.app.showVirtual }
-            Section { host: view; height: parent.height; title: "Listen"; icon: "out"; sub: ""; kind: "bus"; slim: true; group: "a"; slots: view.app.aIdx; shown: view.app.showOutputs }
-            Section { host: view; height: parent.height; title: "Send"; icon: "send"; sub: ""; kind: "bus"; slim: true; group: "b"; slots: view.app.bIdx; shown: view.app.showOutputs }
+            Section { host: view; height: parent.height; title: "A busses"; icon: "out"; sub: ""; kind: "bus"; slim: true; group: "a"; slots: view.app.aIdx; shown: view.app.showOutputs }
+            Section { host: view; height: parent.height; title: "B busses"; icon: "send"; sub: ""; kind: "bus"; slim: true; group: "b"; slots: view.app.bIdx; shown: view.app.showOutputs }
         }
     }
 
@@ -228,8 +228,8 @@ Item {
             spacing: 8
             MiniSection { host: view; width: parent.width; title: "Inputs"; icon: "mic"; group: "hw"; slots: view.app.hwIdx; shown: view.app.showInputs }
             MiniSection { host: view; width: parent.width; title: "Virtual inputs"; icon: "app"; group: "virt"; slots: view.app.virtIdx; shown: view.app.showVirtual }
-            MiniSection { host: view; width: parent.width; title: "Listen"; icon: "out"; sub: ""; kind: "bus"; group: "a"; slots: view.app.aIdx; shown: view.app.showOutputs }
-            MiniSection { host: view; width: parent.width; title: "Send"; icon: "send"; sub: ""; kind: "bus"; group: "b"; slots: view.app.bIdx; shown: view.app.showOutputs }
+            MiniSection { host: view; width: parent.width; title: "A busses"; icon: "out"; sub: ""; kind: "bus"; group: "a"; slots: view.app.aIdx; shown: view.app.showOutputs }
+            MiniSection { host: view; width: parent.width; title: "B busses"; icon: "send"; sub: ""; kind: "bus"; group: "b"; slots: view.app.bIdx; shown: view.app.showOutputs }
         }
     }
     }

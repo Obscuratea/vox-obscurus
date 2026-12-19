@@ -61,7 +61,7 @@ Card {
                 app: row.app
                 text: "EQ"
                 checked: !!row.ch.eq_on
-                onToggled: row.app.openEq("bus", row.slot)
+                onToggled: row.app.change(c => c.buses[row.slot].eq_on = !c.buses[row.slot].eq_on)
             }
             Chip {
                 implicitWidth: 34; implicitHeight: 26
