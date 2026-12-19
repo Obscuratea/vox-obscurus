@@ -1,6 +1,7 @@
 import QtQuick
 
 // A labelled horizontal slider for the voice tools. Drag or scroll; double-click resets.
+// Inside a panel that scrolls up and down, the wheel scrolls the panel; hold Shift or Alt to move the slider.
 // Ranges that cross zero fill outward from the middle, so boost and cut read at a glance.
 Item {
     id: tone
@@ -27,6 +28,13 @@ Item {
     }
     function clamped(v) {
         return Math.round(Math.max(from, Math.min(to, v)) / step) * step;
+    }
+    // True when a panel around the slider has more than fits and scrolls up and down.
+    function inScroller() {
+        for (let p = tone.parent; p; p = p.parent)
+            if (p instanceof Flickable && p.flickableDirection !== Flickable.HorizontalFlick && p.contentHeight > p.height + 1)
+                return true;
+        return false;
     }
 
     Text {
@@ -106,6 +114,15 @@ Item {
                 tone.moved(tone.clamped(startValue + (mouse.x - startX) / rail.width * (tone.to - tone.from)));
         }
         onDoubleClicked: tone.moved(tone.resetValue)
-        onWheel: wheel => tone.moved(tone.clamped(tone.value + (wheel.angleDelta.y > 0 ? tone.wheelStep : -tone.wheelStep)))
+        onWheel: wheel => {
+            if (!(wheel.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) && tone.inScroller()) {
+                wheel.accepted = false;   // the panel scrolls
+                return;
+            }
+            // Some desktops turn the wheel sideways while Shift or Alt is held.
+            const turn = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
+            if (turn !== 0)
+                tone.moved(tone.clamped(tone.value + (turn > 0 ? tone.wheelStep : -tone.wheelStep)));
+        }
     }
 }

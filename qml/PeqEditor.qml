@@ -419,10 +419,19 @@ Rectangle {
                     const i = nearest(mouse.x, mouse.y);
                     if (i >= 0) editor.setCell(i, c => { if (curve.gained(c)) c.db = 0; else c.on = !c.on; });
                 }
+                // In a panel that scrolls up and down the wheel scrolls the panel; Shift or Alt sets the width.
+                function inScroller() {
+                    for (let p = editor.parent; p; p = p.parent)
+                        if (p instanceof Flickable && p.flickableDirection !== Flickable.HorizontalFlick && p.contentHeight > p.height + 1)
+                            return true;
+                    return false;
+                }
                 onWheel: wheel => {
+                    if (!(wheel.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) && inScroller()) { wheel.accepted = false; return; }
+                    const turn = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x;
                     const i = hovered >= 0 ? hovered : editor.selected;
-                    if (i < 0 || i >= editor.cells.length) return;
-                    const q = editor.cells[i].q * (wheel.angleDelta.y > 0 ? 1.12 : 1 / 1.12);
+                    if (turn === 0 || i < 0 || i >= editor.cells.length) return;
+                    const q = editor.cells[i].q * (turn > 0 ? 1.12 : 1 / 1.12);
                     editor.selected = i;
                     editor.setCell(i, c => c.q = Math.round(Math.max(0.3, Math.min(12, q)) * 100) / 100);
                 }
