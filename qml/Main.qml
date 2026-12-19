@@ -134,7 +134,7 @@ ApplicationWindow {
     // Dev aid: a screenshot only captures `page`, so --licences moves the dialog layer into it.
     Component.onCompleted: {
         mixer.trayUpdate(trayState)
-        bootPrefs = { rate: prefs.sample_rate || 48000, latency: prefs.latency || "balanced" }
+        bootPrefs = { rate: prefs.sample_rate || 48000, latency: prefs.latency || "balanced", virtual: !!prefs.virtual_devices }
         reshape()
         if (Qt.application.arguments.indexOf("--full") >= 0) cardFull = true
         if (Qt.application.arguments.indexOf("--licences") >= 0) Overlay.overlay.parent = page
@@ -250,7 +250,7 @@ ApplicationWindow {
     onPrefsChanged: blurTimer.restart()
     readonly property bool anim: prefs.animations !== false
     // The rate and latency the engine started with (changes wait for the next start).
-    property var bootPrefs: ({ rate: 48000, latency: "balanced" })
+    property var bootPrefs: ({ rate: 48000, latency: "balanced", virtual: false })
     function setUi(mutate) { change(c => { c.ui = c.ui || {}; mutate(c.ui); }); }
 
     // The channel the inspector shows. `--sel bus:0` and `--insp 0|1` are dev aids for screenshots.

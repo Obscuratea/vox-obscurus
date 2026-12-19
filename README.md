@@ -45,6 +45,18 @@ More channels and plugins: [Vox Pro](pro/README.md), built from this same code a
 - Themes: Night, Glass, Light, Gold, or a picture background.
 - Built-in updater (Settings → About).
 
+## Sharing a whole screen with sound (Vesktop)
+
+Sharing one program works as it is. For a whole screen, Vesktop as it comes only takes programs that play
+straight to a sound card, so with Vox it shares no sound at all. In the share window's sound settings (the cog):
+
+- **Only what is on Apps:** turn *Only Speakers* off, leave *Only Default Speakers* on.
+- **Every program, on any input:** in Vox, turn on Settings → Audio → *Mark Vox devices as virtual* and
+  restart Vox. In Vesktop, turn *Only Speakers* and *Only Default Speakers* off and *Ignore Virtual* on.
+
+On KDE Plasma the volume menu hides virtual devices: tick *Show virtual devices* in its menu to see Vox's
+devices there again.
+
 ## Requirements
 
 A Linux system that uses **PipeWire** (0.3.77 or newer) with WirePlumber for its sound. Most current

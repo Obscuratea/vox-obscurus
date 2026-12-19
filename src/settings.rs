@@ -250,6 +250,10 @@ pub struct Prefs {
     pub default_output: bool,
     /// Mute the B mics while the screen is locked.
     pub lock_mute: bool,
+    /// Mark Vox's devices (Apps, Media, the B mics) as virtual, so a screen share that takes every program's
+    /// sound can leave them out (Vesktop: "Ignore Virtual"). Off by default: KDE's volume menu hides virtual
+    /// devices unless "Show virtual devices" is on. Used from the next start.
+    pub virtual_devices: bool,
     // Recording
     /// Where recordings go; empty for ~/Music/<app name>.
     pub record_dir: String,
@@ -277,6 +281,7 @@ impl Default for Prefs {
             default_mic: false,
             default_output: false,
             lock_mute: false,
+            virtual_devices: false,
             record_dir: String::new(),
             tray_rec_dot: true,
         }

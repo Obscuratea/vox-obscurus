@@ -737,6 +737,15 @@ Flickable {
                     }
                 }
                 PrefOpt { key: "lock_mute"; title: "Mute mics when the screen locks" }
+                PrefOpt {
+                    id: virtualOpt
+                    // The devices are made at start, so the switch waits for the next one (like the rate).
+                    readonly property bool waits: on !== scroller.app.bootPrefs.virtual
+                    key: "virtual_devices"
+                    title: "Mark " + scroller.app.appName + " devices as virtual"
+                    note: waits ? "Used from the next start" : "For whole-screen sharing in Vesktop"
+                    noteColor: waits ? scroller.app.warning : scroller.app.faint
+                }
             }
 
             // ---- Recording ----

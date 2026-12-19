@@ -61,6 +61,11 @@ fn stream_props(role: Role, settings: &Settings) -> Option<pw::properties::Prope
         "node.group" => GROUP,
         "node.link-group" => GROUP,
         "audio.position" => "FL,FR",
+        // Our streams are marked virtual: they carry sound that programs already play (and the call you are
+        // in), so a screen share that takes "every program" must be able to leave them out. Vesktop does with
+        // "Ignore Virtual"; without the mark, sharing a whole screen echoes the call back. Volume menus also
+        // stop listing them as programs. The devices get the mark only if asked (see sync_devices).
+        "node.virtual" => "true",
     };
     // Ask PipeWire for Vox's rate and buffer. It follows when nothing else needs another; it is never forced.
     let rate = sample_rate() as u32;
@@ -244,6 +249,10 @@ pub(super) fn sync_devices(core: &pw::core::CoreRc, devices: &OwnDevices, settin
     let mut devices = devices.borrow_mut();
     devices.retain(|name, _| wanted.iter().any(|(n, _, _)| n == name));
     let rate = (sample_rate() as u32).to_string();
+    // A screen share's "every program" also takes devices that are not the system output (Media, the B mics)
+    // unless they are marked virtual. The mark is a choice (Prefs::virtual_devices) because KDE's volume menu
+    // hides virtual devices by default. A device keeps the mark it was made with, so it is read once.
+    let is_virtual = if settings.prefs.virtual_devices { "true" } else { "false" };
     for (name, description, class) in wanted {
         if devices.contains_key(&name) {
             continue;
@@ -257,6 +266,7 @@ pub(super) fn sync_devices(core: &pw::core::CoreRc, devices: &OwnDevices, settin
                 "media.class" => class,
                 "audio.position" => "FL,FR",
                 "audio.rate" => rate.as_str(),
+                "node.virtual" => is_virtual,
                 // So the system volume (on the Apps device) also turns the Apps strip down.
                 "monitor.channel-volumes" => "true",
             },
