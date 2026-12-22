@@ -12,7 +12,11 @@ More channels and plugins: [Vox Pro](pro/README.md), built from this same code a
 
 ![Vox](docs/screenshots/mixer.png)
 
-| Input inspector | Output inspector, recording |
+| Orbit | Lens |
+| --- | --- |
+| ![Orbit](docs/screenshots/orbit.png) | ![Lens on the mic](docs/screenshots/lens.png) |
+
+| Input inspector | Bus inspector |
 | --- | --- |
 | ![Inspector on the mic](docs/screenshots/inspector.png) | ![Inspector on a virtual mic](docs/screenshots/output.png) |
 

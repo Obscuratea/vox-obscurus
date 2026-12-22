@@ -11,7 +11,7 @@ looks, tests every release and publishes it. The code is written with Claude Cod
 
 ![Vox Pro](docs/screenshots/main.png)
 
-| Input inspector | Output inspector, recording |
+| Input inspector | Bus inspector |
 | --- | --- |
 | ![Inspector on the mic](docs/screenshots/inspector.png) | ![Inspector on a virtual mic](docs/screenshots/output.png) |
 
@@ -20,6 +20,8 @@ looks, tests every release and publishes it. The code is written with Claude Cod
 | ![Parametric EQ](docs/screenshots/eq.png) | ![Routing](docs/screenshots/routing.png) |
 
 ![Plugin rack](docs/screenshots/rack.png)
+
+![Orbit](docs/screenshots/orbit.png)
 
 ![Settings](docs/screenshots/settings.png)
 
