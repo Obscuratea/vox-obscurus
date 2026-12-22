@@ -539,24 +539,9 @@ ApplicationWindow {
     // ---- Scenes: saved layouts of every strip and bus (not the look) ----
     readonly property var scenes: cfg.scenes || []
     function plain(x) { return JSON.parse(JSON.stringify(x)); }
-    // The mixer as it is now, without the session-only solo flags. Names belong to the channels, not to a
-    // scene, so they are left out too.
-    function snapshot() {
-        const strips = plain(cfg.strips), buses = plain(cfg.buses);
-        for (const s of strips) { delete s.solo; s.name = ""; delete s.mute_group; }
-        for (const b of buses) b.name = "";
-        return { strips: strips, buses: buses };
-    }
-    function same(a, b) {
-        if (a === b) return true;
-        if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-        const ka = Object.keys(a), kb = Object.keys(b);
-        return ka.length === kb.length && ka.every(k => same(a[k], b[k]));
-    }
-    function sceneActive(i) {
-        const scene = scenes[i], now = snapshot();
-        return !!scene && same(scene.strips, now.strips) && same(scene.buses, now.buses);
-    }
+    SceneCompare { id: sceneCompare }
+    function snapshot() { return sceneCompare.snapshot(cfg.strips, cfg.buses); }
+    function sceneActive(i) { return sceneCompare.matches(scenes[i], cfg.strips, cfg.buses); }
     function saveScene(name) {
         const clean = name.trim();
         if (clean === "") return;

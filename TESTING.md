@@ -73,6 +73,8 @@ with `VOX_NIX=1 cargo test` (add `--features pro` for the plugin folders).
 - 0.3.1, dragged program pills got stuck: `tests/qml/tst_streamlist.qml`
 - 0.3.1, crash on CPUs without AVX-512: `Scripts/test.sh`
 - 0.3.2, sending a program back: `tests/qml/tst_streamlist.qml`
+- After 0.6.3, the AppImage didn't start with the computer: `src/desktop.rs`
+- After 0.6.3, a saved scene didn't show as active after a restart: `tests/qml/tst_scenecompare.qml`
 
 ## Reporting a bug
 

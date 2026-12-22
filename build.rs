@@ -46,6 +46,7 @@ fn main() {
         "qml/Glass.qml",
         "qml/SettingsPanel.qml",
         "qml/KeyCapture.qml",
+        "qml/SceneCompare.qml",
     ]))
     .file("src/bridge.rs")
     .build();

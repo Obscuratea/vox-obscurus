@@ -25,12 +25,23 @@ fn autostart_entry(exe: &str) -> String {
 }
 
 /// The program the autostart entry runs. Nix: by name, as its /nix/store path changes with every update.
-/// Elsewhere: this exact file (as installed, or as built when run from a build).
+/// AppImage: the AppImage file itself. Elsewhere: this exact file (as installed, or as built when run from a build).
 fn autostart_exe() -> Option<String> {
     if cfg!(vox_nix) {
         return Some(crate::APP_ID.to_string());
     }
-    std::env::current_exe().ok().and_then(|p| p.to_str().map(String::from))
+    let env = |name| std::env::var_os(name).map(PathBuf::from);
+    lasting_path(std::env::current_exe().ok()?, env("APPIMAGE"), env("APPDIR")).to_str().map(String::from)
+}
+
+/// Where the program will still be after a restart. An AppImage runs from a temporary folder (APPDIR) that is
+/// gone once it quits; APPIMAGE is the file itself. Both are also passed on to programs started from another
+/// AppImage (a terminal, say), so they only count when this program really is inside that folder.
+fn lasting_path(exe: PathBuf, appimage: Option<PathBuf>, appdir: Option<PathBuf>) -> PathBuf {
+    match (appimage, appdir) {
+        (Some(file), Some(dir)) if dir.is_absolute() && exe.starts_with(&dir) => file,
+        _ => exe,
+    }
 }
 
 /// Add or remove the autostart entry so it matches the setting. Only touches the file when it has to.
@@ -92,6 +103,24 @@ mod tests {
     fn elsewhere_autostart_runs_this_exact_file() {
         let exe = std::env::current_exe().unwrap();
         assert_eq!(autostart_exe().as_deref(), exe.to_str());
+    }
+
+    #[test]
+    fn an_appimage_starts_from_its_own_file() {
+        let path = |p: &str| Some(PathBuf::from(p));
+        let inside = PathBuf::from("/tmp/.mount_vox-obAbCdEf/usr/bin/vox-obscurus");
+        let file = PathBuf::from("/home/me/Applications/vox.AppImage");
+        assert_eq!(lasting_path(inside, Some(file.clone()), path("/tmp/.mount_vox-obAbCdEf")), file);
+    }
+
+    #[test]
+    fn another_programs_appimage_is_not_ours() {
+        // Vox from a package, started from a terminal that is itself an AppImage.
+        let path = |p: &str| Some(PathBuf::from(p));
+        let exe = PathBuf::from("/usr/bin/vox-obscurus");
+        assert_eq!(lasting_path(exe.clone(), path("/home/me/Term.AppImage"), path("/tmp/.mount_TermAbCdEf")), exe);
+        assert_eq!(lasting_path(exe.clone(), path("/home/me/Term.AppImage"), None), exe);
+        assert_eq!(lasting_path(exe.clone(), None, None), exe);
     }
 
     #[test]
